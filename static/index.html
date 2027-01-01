@@ -1,0 +1,1261 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenNesting</title>
+<link rel="icon" href="/static/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@600&display=swap">
+<link rel="stylesheet" id="jp" disabled href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600&family=Noto+Serif+JP:wght@600&display=swap">
+<link rel="stylesheet" id="sc" disabled href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@600&display=swap">
+<style>
+/* DESIGN.md: neutral Paper scale + one accent, 4px grid, radius 8-40, no nested boxes, no helper text */
+:root {
+  --p50:#F3F1EC; --p100:#EDEBE6; --p200:#D9D7D2; --p300:#BFBDB9; --p400:#A3A19D; --p500:#888681;
+  --p600:#6D6C67; --p700:#54524E; --p800:#3C3A36; --p900:#252420;
+  --text:#181818; --dim:#6A6A6A; --accent:#C8502D; --white:#FBFAF7;
+  /* zone colours: validated categorical set (dataviz validator, light surface) */
+  --z-centre:#C8502D; --z-A:#2a78d6; --z-B:#1baf7a; --z-C:#6250d6;
+  --sans:"Geist","Source Han Sans TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  --serif:"Geist","Source Han Serif TC","Noto Serif TC","Source Han Sans TC","Noto Sans TC",serif;
+  --mono:"Geist Mono","Geist",ui-monospace,Consolas,monospace;
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --side:clamp(256px,22vw,344px);   /* the sidebar */
+}
+:root:lang(zh-Hans) {
+  --sans:"Geist","Source Han Sans SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  --serif:"Geist","Source Han Serif SC","Noto Serif SC","Source Han Sans SC","Noto Sans SC",serif;
+}
+:root:lang(ja) {
+  --sans:"Geist","Source Han Sans","Noto Sans JP","Yu Gothic UI","Meiryo",sans-serif;
+  --serif:"Geist","Source Han Serif","Noto Serif JP","Noto Sans JP","Yu Gothic UI",serif;
+  line-break:strict; word-break:auto-phrase;
+}
+* { box-sizing:border-box; scrollbar-width:thin; scrollbar-color:var(--p300) transparent; }
+html, body { height:100%; margin:0; }
+/* below the smallest size the layout holds, the window scrolls instead of squeezing */
+/* one row that takes the whole height: an element a browser extension adds to body lands in a zero-height row, not in a share of the page */
+body { min-width:720px; min-height:480px; display:grid; grid-template-columns:var(--side) minmax(0,1fr); grid-template-rows:minmax(0,1fr); grid-auto-rows:0; font:400 14px/20px var(--sans); color:var(--text); background:var(--p50); overflow:hidden; }
+button, input, select, textarea { font:inherit; color:inherit; }
+button { background:none; border:0; padding:0; cursor:pointer; transition:background .2s, color .2s, transform .2s var(--ease); }
+button:active { transform:scale(.96); }
+.mono { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+.dim { color:var(--dim); }
+.bad, .ai { color:var(--accent); }
+.ico { width:24px; height:24px; padding:3px; flex:none; }  /* 18px glyph in a 24px frame */
+::-webkit-scrollbar { width:8px; height:8px; }
+::-webkit-scrollbar-thumb { background:var(--p300); border-radius:4px; }
+::-webkit-scrollbar-thumb:hover { background:var(--p400); }
+::-webkit-scrollbar-track { background:transparent; }
+@keyframes fade { from { opacity:0; transform:translateY(8px); } }
+@keyframes pop { from { opacity:0; transform:scale(.96) translateY(12px); } }
+@keyframes turn { to { transform:rotate(360deg); } }
+@keyframes run { to { stroke-dashoffset:-100; } }
+@keyframes pulse { 50% { opacity:.35; } }
+
+/* ---------- sidebar ---------- */
+aside { position:relative; background:var(--p100); display:flex; flex-direction:column; min-height:0; }
+.top { display:flex; align-items:center; gap:4px; padding:24px 20px 16px 24px; }
+.cond { display:flex; align-items:center; gap:8px; padding:8px 16px 8px 12px; border-radius:12px; background:var(--p200); font-weight:500; margin-right:auto; white-space:nowrap; }
+.cond:hover { background:var(--p300); }
+.top .act { color:var(--dim); border-radius:8px; padding:4px; }
+.top .act:hover { color:var(--text); background:var(--p200); }
+/* second row, same edges as .top: the part library switch and the search box */
+.bar { display:flex; gap:8px; padding:0 20px 16px 24px; }
+.bar .cond { margin:0; }
+.cond.on { background:var(--p900); color:var(--white); }
+.find { flex:1; min-width:0; position:relative; }
+.find svg { position:absolute; left:8px; top:8px; color:var(--dim); pointer-events:none; }
+.find input { width:100%; height:40px; padding:0 12px 0 36px; border:0; border-radius:12px; background:var(--white); font:inherit; color:inherit; }
+.find input:focus { outline:1.5px solid var(--accent); }
+/* stable gutter: the scrollbar never pushes rows sideways */
+#groups { flex:1; overflow-y:auto; scrollbar-gutter:stable; padding:0 4px 24px 12px; }
+.group { margin-top:12px; border-radius:16px; transition:background .2s; }
+.group.drop { background:var(--p200); }
+.ghead { display:flex; align-items:center; gap:4px; height:40px; padding:0 12px 0 4px; border-radius:12px; cursor:pointer; user-select:none; transition:background .2s; }
+.ghead:hover { background:var(--p200); }
+.ghead .chev { color:var(--dim); transition:transform .35s var(--ease); }
+.group.open .chev { transform:rotate(90deg); }
+.gname { font-weight:600; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+input.edit { border:0; border-radius:8px; padding:4px 8px; min-width:0; background:var(--white); outline:1.5px solid var(--accent); }
+.row .nm input.edit { width:100%; }
+/* one popup for the right-click menu and the group picker; it eases in and out */
+#menu { position:fixed; z-index:9; max-height:calc(100vh - 16px); overflow-y:auto; padding:4px; border-radius:16px; background:var(--white); box-shadow:0 8px 24px rgba(37,36,32,.14);
+  visibility:hidden; opacity:0; transform:translateY(-8px) scale(.96); transform-origin:top left; transition:opacity .16s, transform .16s var(--ease), visibility 0s .16s; }
+#menu.on { visibility:visible; opacity:1; transform:none; transition:opacity .24s, transform .32s var(--ease); }
+#menu button { display:block; width:100%; padding:8px 16px; border-radius:12px; text-align:left; white-space:nowrap; }
+#menu.on button { animation:fade .32s var(--ease) backwards; }
+#menu button:hover, #menu button:focus-visible { background:var(--p100); outline:0; }
+#menu button.on { font-weight:600; background:var(--p100); }
+#menu button:disabled { color:var(--p400); background:none; cursor:default; }
+.gcount { color:var(--dim); }
+.gact { display:none; gap:4px; }
+.gact button { border-radius:8px; color:var(--dim); }
+.gact button:hover { color:var(--accent); }
+.ghead:hover .gact, .group.busy .gact { display:flex; }
+.ghead:hover .gcount, .group.busy .gcount { display:none; }
+/* the part library: one group that does not fold, its two actions always shown */
+.group.lib .ghead { padding-left:12px; cursor:default; }
+.group.lib .ghead:hover { background:none; }
+.group.lib .gact { display:flex; }
+.group.lib .ghead:hover .gcount { display:inline; }
+.group.lib .gcount { margin-right:8px; }
+.gact button.on { color:var(--accent); }
+.gact button:disabled { opacity:.35; cursor:default; color:var(--dim); }
+.group.lib .row { cursor:default; }
+.group.lib.choosing .row { cursor:pointer; }
+.box { flex:none; width:16px; height:16px; border-radius:4px; border:1.5px solid var(--p400); display:grid; place-items:center; color:transparent; }
+.box svg { width:12px; height:12px; padding:0; }
+.row.sel .box { background:var(--text); border-color:var(--text); color:var(--white); }
+.ring { width:18px; height:18px; margin:3px; border-radius:50%; border:2px solid var(--p300); border-top-color:var(--accent); animation:turn .8s linear infinite; }
+.gbody { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows .4s var(--ease), opacity .4s var(--ease); }
+.group.open .gbody { grid-template-rows:1fr; opacity:1; }
+.gbody > div { overflow:hidden; }
+.inbox { margin-top:24px; }
+.row { display:flex; align-items:center; gap:12px; padding:8px 12px; border-radius:12px; cursor:grab; user-select:none; list-style:none; transition:background .2s; }
+.row:focus-visible { outline:1.5px solid var(--accent); outline-offset:-1.5px; }
+.row:hover { background:var(--p200); }
+.row.sel { background:var(--p300); }
+.row svg.th { width:36px; height:28px; flex:none; }
+.row .nm { flex:1; min-width:0; }
+.row .nm b, .row .nm span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.row .nm b { font-weight:500; }
+.row .q { min-width:28px; text-align:right; }
+.row .more { display:flex; flex-wrap:wrap; column-gap:12px; }
+.row .f { color:var(--accent); }
+.group.sheet [data-k=fai] { display:none; }   /* a sheet has no centre to put pieces at */
+.row .rm { display:none; color:var(--dim); border-radius:8px; }
+.row:hover .rm { display:block; }
+.row .rm:hover { color:var(--accent); }
+/* a part of a group opens on a click: its four figures, two by two, on one ground with the row */
+.part { border-radius:12px; transition:background .2s; }
+.part[open] { background:var(--p200); }
+.part .row { cursor:pointer; }
+.part[open] .row { background:none; }
+.row .nm .own { display:contents; }
+.part[open] .nm .own { display:none; }   /* the fields say it */
+.set { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 12px; padding:4px 12px 16px; }
+.set label { display:grid; gap:4px; color:var(--dim); white-space:nowrap; }
+.num { width:100%; padding:8px 12px; border:0; border-radius:8px; background:var(--white); color:var(--text); font-family:var(--mono); }
+.num::placeholder { color:var(--p400); }
+.num:focus { outline:1.5px solid var(--accent); }
+input[type=number]::-webkit-inner-spin-button { display:none; }
+#toast { position:absolute; left:0; right:0; bottom:32px; padding:8px 24px; background:var(--p100); color:var(--accent); opacity:0; pointer-events:none; transition:opacity .3s; }
+#toast.on { opacity:1; }
+.tip { border-bottom:1px dashed var(--p400); cursor:help; }
+#tip { position:fixed; z-index:9; max-width:240px; overflow-wrap:anywhere; padding:8px 12px; border-radius:8px; background:var(--text); color:var(--white); font-weight:400; text-align:left; pointer-events:none; }
+#tip[hidden] { display:none; }
+/* the tutorial: a veil that blurs everything but the stop, and a card beside it; #tour itself takes every click */
+#tour { position:fixed; inset:0; z-index:20; }
+#tour[hidden] { display:none; }
+#veil { position:absolute; inset:0; background:rgb(237 235 230 / .4); backdrop-filter:blur(5px); transition:clip-path .5s var(--ease); animation:fade .3s; }
+#tcard { position:absolute; width:336px; padding:24px 24px 16px; font-size:16px; line-height:24px; border-radius:16px; background:var(--white); box-shadow:0 8px 24px rgba(37,36,32,.14); transition:left .5s var(--ease), top .5s var(--ease); animation:pop .4s var(--ease); }
+#tcard b { display:block; font:600 22px/28px var(--serif); }
+#tcard p { margin:8px 0 16px; color:var(--dim); }
+.tnav { display:flex; align-items:center; gap:8px; }
+.tnav button { border-radius:8px; color:var(--dim); }
+.tnav button:hover { color:var(--text); background:var(--p100); }
+.tnav button:disabled { opacity:.35; cursor:default; background:none; }
+.dots { display:flex; gap:6px; }
+.dots i { width:6px; height:6px; border-radius:50%; background:var(--p300); transition:background .3s, width .3s var(--ease); }
+.dots i.on { width:18px; border-radius:3px; background:var(--accent); }
+.tesc { margin-left:auto; display:flex; align-items:center; gap:6px; font-size:14px; color:var(--p500); }
+.tesc kbd { padding:0 6px; border-radius:6px; background:var(--p100); font:13px/22px var(--mono); color:var(--dim); }
+.group.tour .gact { display:flex; }
+.group.tour .gcount { display:none; }
+.copy { padding:0 24px 16px; font-size:12px; line-height:16px; color:var(--p500); }
+
+/* ---------- canvas ---------- */
+/* the plate is what the page is for: as main narrows the wheel goes first, then the rail moves above the plate (rules at the end of the layout block) */
+main { display:flex; flex-direction:column; min-width:0; min-height:0; container-type:inline-size; }
+header { display:flex; flex-wrap:wrap; align-items:center; gap:8px 36px; padding:24px 36px 0; min-height:72px; }
+/* group picker + run: far right, only while the layout page is shown, and not while an instruction is being written beside the parts */
+.go { display:flex; gap:8px; margin-left:auto; transition:opacity .3s, visibility 0s; }
+header.data .go, body:has(#dlg.beside[open]) .go { opacity:0; visibility:hidden; transition:opacity .3s, visibility 0s .3s; }
+#which { display:flex; align-items:center; gap:4px; min-width:160px; max-width:320px; padding:4px 4px 4px 12px; border-radius:12px; background:var(--p200); font-weight:500; }
+#which:hover, #which.open, #lang:hover, #lang.open, #tut:hover { background:var(--p300); }
+#lang, #tut { flex:none; padding:4px 12px; border-radius:12px; background:var(--p200); font-weight:500; line-height:24px; }
+#which span { flex:1; min-width:0; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#which .chev { color:var(--dim); transform:rotate(90deg); transition:transform .35s var(--ease); }
+#which.open .chev { transform:rotate(-90deg); }
+#go { display:flex; align-items:center; gap:4px; flex:none; white-space:nowrap; padding:4px 16px 4px 8px; border-radius:12px; background:var(--p900); color:var(--white); font-weight:600; }
+#go:hover { background:var(--p800); }
+#go:disabled { opacity:.35; cursor:default; }
+h1 { display:flex; align-items:center; gap:8px; font:600 18px/24px var(--serif); margin:0; white-space:nowrap; }
+h1::before { content:""; width:24px; height:24px; background:url(/static/icon.svg) center/contain no-repeat; }
+h2 { font:600 18px/24px var(--serif); margin:0 0 16px; }
+nav { display:flex; gap:24px; }
+nav button { padding:8px 0; color:var(--dim); border-bottom:2px solid transparent; transition:color .3s, border-color .3s; }
+nav button.on { color:var(--text); font-weight:500; border-color:var(--accent); }
+/* 下載 sits after the tabs; a click slides the three formats out to its right, another click folds them */
+.exp { display:flex; align-items:center; margin-left:-12px; }
+#dl { padding:8px 0; color:var(--dim); border-bottom:2px solid transparent; transition:color .3s; }  /* same underline slot as the tabs, so the baselines match */
+#dl:hover, .exp.open #dl { color:var(--text); }
+.exp.open #dl { font-weight:500; }
+.opts { display:flex; gap:12px; max-width:0; padding-left:0; opacity:0; visibility:hidden; overflow:hidden; white-space:nowrap; transition:max-width .4s var(--ease), padding .4s var(--ease), opacity .3s, visibility 0s .4s; }
+.exp.open .opts { max-width:240px; padding-left:16px; opacity:1; visibility:visible; transition:max-width .4s var(--ease), padding .4s var(--ease), opacity .3s; }
+.opts button { color:var(--dim); font-family:var(--mono); }
+.opts button:hover { color:var(--accent); }
+.opts button:disabled { opacity:.35; cursor:default; color:var(--dim); }
+.opts .ring { flex:none; width:12px; height:12px; margin:4px 0 4px -4px; }
+#viewport { flex:1; overflow:hidden; display:flex; min-height:0; }
+#pages { flex:1; display:flex; min-width:0; width:100%; min-height:0; transition:transform .6s var(--ease); }
+.page { flex:0 0 100%; min-width:0; min-height:0; padding:24px 36px 36px; }
+.layout { --left:clamp(240px,24%,320px); display:grid; grid-template-columns:var(--left) minmax(0,1fr) 296px; gap:24px; height:100%; }
+.layout.total { grid-template-columns:var(--left) minmax(0,1fr); }
+.layout.total #right, .layout.total #plate { display:none; }
+.layout.total .pager, .layout.total #kpi { display:none; }
+.layout:not(.total) #over { display:none; }
+/* left column: Total, Raw and the algorithm rail; the pager sits above the plate and the key figures below it */
+#left { display:flex; flex-direction:column; min-height:0; overflow-y:auto; }
+#algos { display:flex; flex-direction:column; gap:12px; padding:12px; border-radius:24px; background:var(--white); }
+#algos:has(#rail:empty) { display:none; }   /* nothing computed yet */
+#rail { display:flex; flex-direction:column; gap:4px; }
+#prompt { margin-top:12px; padding:16px; border-radius:24px; background:var(--white); color:var(--dim); white-space:pre-wrap; overflow-wrap:anywhere; animation:fade .4s var(--ease); }
+#prompt:empty { display:none; }
+#rail button { display:flex; justify-content:space-between; gap:8px; white-space:nowrap; padding:8px 12px; border-radius:12px; color:var(--dim); text-align:left; animation:fade .4s var(--ease) backwards; }
+#rail button:hover { background:var(--p100); color:var(--text); }
+#rail button.on { background:var(--p200); color:var(--text); font-weight:600; }
+#stage { position:relative; min-width:0; min-height:0; display:flex; flex-direction:column; align-items:center; gap:16px; }
+#modes { display:flex; gap:8px; }
+#modes button { flex:1; padding:8px 12px; border-radius:12px; background:var(--p200); font-weight:500; }
+#modes button:hover { background:var(--p300); }
+#modes button.on { background:var(--p900); color:var(--white); }
+#modes button[hidden] { display:none; }
+/* the window the plate is seen through: zoomed in, it is cut at these edges and never reaches the columns beside it */
+#plate { flex:1; min-height:0; width:100%; user-select:none; }
+#plate svg { display:block; width:100%; height:100%; animation:fade .5s var(--ease); }
+#plate.near { cursor:grab; touch-action:none; }
+#plate.near svg { border-radius:24px; }
+#plate.held, #plate.held .pt { cursor:grabbing; }
+#over { flex:1; min-height:0; width:100%; display:grid; gap:16px 24px; }
+.mini { display:flex; flex-direction:column; align-items:center; gap:8px; min-width:0; min-height:0; border-radius:24px; padding:8px; animation:fade .5s var(--ease) backwards; }
+.mini:hover { background:var(--p100); }
+.mini svg { flex:1; min-height:0; max-width:100%; aspect-ratio:1; }
+.mini span b { font-weight:600; margin-right:12px; }
+.pt { cursor:pointer; transition:opacity .4s var(--ease); }
+svg.picked .pt { opacity:.16; }
+svg.picked .pt.on { opacity:1; }
+.dash-run { animation:run 1.6s linear infinite; }
+.spin { transform-origin:center; transform-box:fill-box; animation:turn 1.6s linear infinite; }
+.wait { animation:pulse 1.6s ease-in-out infinite; }
+/* right column: the card wheel */
+#right { display:flex; flex-direction:column; min-height:0; }
+.pager { display:flex; align-items:center; gap:24px; flex:none; white-space:nowrap; }
+.pager button { width:40px; height:40px; border-radius:12px; background:var(--p200); display:grid; place-items:center; }
+.pager button:hover { background:var(--p300); }
+.pager button:disabled { opacity:.35; cursor:default; }
+#pg { font:600 24px/32px var(--mono); }
+#pg small { font-size:14px; font-weight:400; color:var(--dim); margin-left:8px; font-family:var(--sans); }
+#kpi { display:grid; grid-template-columns:repeat(3,auto); gap:48px; text-align:center; flex:none; white-space:nowrap; }
+#kpi b { display:block; font:600 24px/32px var(--mono); }
+#kpi span { color:var(--dim); }
+/* the box reaches 240px left over the stage so cards near the plate are not cut; only top and bottom fade */
+#wheel { flex:1; position:relative; margin-left:-240px; pointer-events:none; -webkit-mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent); mask-image:linear-gradient(transparent,#000 22%,#000 78%,transparent); }
+.card { pointer-events:auto; }
+.card { position:absolute; left:0; top:50%; width:344px; height:92px; margin-top:-46px; display:flex; align-items:center; gap:16px; padding:0 24px; border-radius:24px; font-size:16px; background:var(--p100); cursor:pointer; transform-origin:left center; transition:transform .6s var(--ease), opacity .6s var(--ease), background .3s; }
+.card.mid { background:var(--white); }
+.card svg { width:60px; height:48px; flex:none; }
+.card div { flex:1; min-width:0; }
+.card b { display:block; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.card .f { margin-right:12px; font-size:14px; color:var(--accent); }
+@container (max-width:984px) {
+  .layout { grid-template-columns:var(--left) minmax(0,1fr); }
+  #right { display:none; }
+}
+@container (max-width:640px) {
+  .layout, .layout.total { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); gap:16px; }
+  #left { overflow:visible; }
+  #algos, #rail { flex-direction:row; flex-wrap:wrap; }
+  #modes button { flex:none; }
+  #kpi { gap:24px; }
+}
+
+/* ---------- data page ---------- */
+.dash { height:100%; overflow:auto; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:48px; align-content:start; }
+@container (max-width:936px) { .dash { grid-template-columns:minmax(0,1fr); } }
+.dash section { min-width:0; margin-bottom:36px; }
+.dash h2 { font-size:24px; line-height:32px; }
+.none { display:none; height:100%; place-items:center; font:600 24px/32px var(--serif); color:var(--dim); }
+#data.empty .dash { display:none; }
+#data.empty .none { display:grid; }
+table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+th, td { padding:8px 16px 8px 0; text-align:right; white-space:nowrap; font-weight:400; }
+th { color:var(--dim); position:sticky; top:0; background:var(--p50); }
+td:first-child, th:first-child, .l { text-align:left; }
+tbody tr { cursor:pointer; transition:background .2s; }
+tbody tr:hover { background:var(--p100); }
+tbody tr.on td { font-weight:600; }
+tbody tr.on td:first-child::before { content:"• "; }
+tfoot td { font-weight:600; padding-top:16px; }
+#said tbody tr { cursor:default; background:none; }
+#said td.l { white-space:normal; }
+.sw { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:8px; }
+.tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:24px; }
+.tiles[hidden] { display:none; }
+.tiles b { display:block; font:600 24px/32px var(--mono); }
+.tiles span { color:var(--dim); }
+.stack { display:flex; gap:2px; width:112px; height:10px; }
+.stack i { height:100%; border-radius:3px; min-width:3px; }
+svg.chart { width:100%; height:auto; display:block; }
+svg.chart text { font-family:var(--mono); font-size:12px; fill:var(--dim); }
+svg.chart .bar { cursor:pointer; transition:fill .2s; }
+svg.chart .bar:hover { fill:var(--p900); }
+
+/* ---------- conditions dialog ---------- */
+dialog { border:0; border-radius:32px; padding:36px; background:var(--white); color:var(--text); width:960px; max-width:calc(100vw - 48px); }
+dialog[open]:not(:modal) { position:fixed; inset:0; margin:auto; height:fit-content; z-index:19; animation:none; }  /* the tutorial shows it under its veil */
+#dlgFor { margin-left:12px; font-weight:400; color:var(--dim); }
+.halves { display:grid; grid-template-columns:1fr 1fr; gap:16px 48px; }
+.halves .side { grid-template-columns:1fr; grid-template-rows:auto auto 1fr; }
+.say { display:grid; grid-template-columns:1fr auto; grid-template-rows:auto 1fr; gap:8px; }
+.say textarea { grid-column:1/-1; }
+.say button { display:flex; align-items:center; margin:-8px -12px -8px 0; padding:8px 12px; border-radius:12px; font-weight:500; } .say .ico { margin:-4px -8px -4px -4px; }
+@media (max-width:820px) { .halves { grid-template-columns:1fr; } }
+dialog[open] { animation:pop .35s var(--ease); }
+#ask { width:420px; }
+#ask h2 { margin:0; overflow-wrap:anywhere; }
+dialog::backdrop { background:rgba(37,36,32,.32); }
+.form { display:grid; grid-template-columns:1fr 1fr; gap:16px 24px; }
+.form label { display:grid; gap:8px; color:var(--dim); }
+.form .wide { grid-column:1/-1; }
+.form [hidden] { display:none; }
+.form input:not([type=checkbox]), .form select, .form textarea { color:var(--text); border:0; border-radius:12px; padding:12px; background:var(--p100); width:100%; }
+.form textarea { resize:none; min-height:96px; }
+.form ::placeholder { color:var(--p400); }
+.form textarea:disabled { opacity:.45; cursor:not-allowed; }
+.form :focus { outline:1.5px solid var(--accent); }
+.form .sw-row { display:flex; align-items:center; justify-content:space-between; color:var(--text); padding:8px 0; }
+.switch { appearance:none; width:44px; height:24px; border-radius:12px; background:var(--p300); position:relative; cursor:pointer; transition:background .25s; margin:0; }
+.switch::after { content:""; position:absolute; left:2px; top:2px; width:20px; height:20px; border-radius:50%; background:#fff; transition:transform .25s var(--ease); }
+.switch:checked { background:var(--accent); }
+.switch:checked::after { transform:translateX(20px); }
+.btns { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:12px; margin-top:36px; }
+.btns .lead { display:flex; align-items:center; gap:16px; margin-right:auto; }
+#shape { display:flex; border-radius:12px; background:var(--p100); }
+#shape button { color:var(--dim); transition:background .2s, color .2s; }
+#shape button:hover { color:var(--text); }
+#shape button.on { background:var(--p900); color:var(--white); }
+/* desktop app only: the user's own API key */
+.keyrow { display:flex; align-items:end; gap:12px; }
+.keyrow label { flex:1; }
+.keyrow span { display:flex; justify-content:space-between; gap:12px; }
+#keySays { color:var(--text); }
+#keySays.bad { color:var(--accent); }
+.keyrow button { padding:12px 16px; border-radius:12px; font-weight:500; }
+.keyrow button:hover, .say button:hover { background:var(--p100); }
+.keyrow button:disabled, .say button:disabled { opacity:.35; cursor:default; background:none; }
+.desk[hidden] { display:none; }
+.form #algo { font-family:Consolas,ui-monospace,monospace; }   /* same-width letters: the options' explanations line up */
+.btns button { padding:12px 24px; border-radius:12px; font-weight:500; }
+.btns .ghost:hover { background:var(--p100); }
+.btns button:focus-visible { outline:1.5px solid var(--accent); outline-offset:2px; }
+.btns .primary { background:var(--accent); color:#fff; }
+/* beside the parts: the dialog shrunk to its instruction, next to the sidebar; the page can be used, but for what would nest, rename or delete */
+#dlg.beside { inset:auto auto 16px calc(var(--side) + 16px); margin:0; width:300px; padding:16px; border-radius:24px; box-shadow:0 8px 24px rgba(37,36,32,.14); z-index:8; animation:pop .35s var(--ease); }
+#dlg.beside :is(.halves, .side) { display:block; }
+#dlg.beside :is(h2, .halves > :first-child, .side > label, .lead, #dlgReset, [data-t=f_instruction], [data-t=see], #see svg), #dlg:not(.beside) .say :is([data-t=said], [data-t=cond]) { display:none; }
+#dlg.beside textarea { min-height:224px; }
+#dlg.beside .btns { margin-top:16px; }
+body:has(#dlg.beside[open]) .row { cursor:copy; }
+body:has(#dlg.beside[open]) :is(.rm, [data-a=run]) { display:none; }
+</style>
+</head>
+<body>
+<aside>
+  <div class="top">
+    <button class="cond" id="condBtn"><svg class="ico"><use href="/static/icons.svg?v=2#sliders"/></svg><span data-t="cond"></span></button>
+    <button class="act" id="addGroup" data-tt="newGroup"><svg class="ico"><use href="/static/icons.svg?v=2#plus"/></svg></button>
+    <button class="act" id="addFiles" data-tt="upDxf"><svg class="ico"><use href="/static/icons.svg?v=2#fileplus"/></svg></button>
+    <button class="act" id="addFolder" data-tt="upDir"><svg class="ico"><use href="/static/icons.svg?v=2#folderplus"/></svg></button>
+    <input id="inFiles" type="file" accept=".dxf" multiple hidden>
+    <input id="inFolder" type="file" webkitdirectory hidden>
+  </div>
+  <div class="bar">
+    <button class="cond" id="libBtn" aria-pressed="false"><svg class="ico"><use href="/static/icons.svg?v=2#category"/></svg><span data-t="lib"></span></button>
+    <label class="find"><svg class="ico"><use href="/static/icons.svg?v=2#search"/></svg><input id="find" type="search" autocomplete="off"></label>
+  </div>
+  <div id="groups"></div>
+  <div id="toast"></div>
+  <div id="tip" role="tooltip" hidden></div>
+  <div class="copy">Copyright (c) 2026 zhichen-v</div>
+  <div id="menu" role="menu"></div>
+</aside>
+<main>
+  <header>
+    <h1 data-t="title"></h1>
+    <nav id="tabs"><button class="on" data-p="0" data-t="layout"></button><button data-p="1" data-t="data"></button></nav>
+    <div class="exp"><button id="dl" aria-expanded="false" data-t="dl"></button><span class="opts"><button data-x="dxf" disabled>DXF</button><button data-x="svg" disabled>SVG</button><button data-x="csv" disabled>CSV</button><button data-x="pdf" disabled>PDF</button><i class="ring" id="pdfWait" hidden></i></span></div>
+    <div class="go"><button id="tut" data-t="tut"></button><button id="lang" aria-haspopup="menu"></button><button id="which" aria-haspopup="menu"><span></span><svg class="ico chev"><use href="/static/icons.svg?v=2#chevronright"/></svg></button><button id="go"><svg class="ico"><use href="/static/icons.svg?v=2#play"/></svg><span data-t="run"></span></button></div>
+  </header>
+  <div id="viewport"><div id="pages">
+    <section class="page"><div class="layout">
+      <div id="left">
+        <div id="algos"><div id="modes"><button id="total" hidden>Total</button><button id="raw" hidden>Raw</button></div><div id="rail"></div></div>
+        <div id="prompt"></div>
+      </div>
+      <div id="stage"><div class="pager"><button id="prev"><svg class="ico"><use href="/static/icons.svg?v=2#chevronleft"/></svg></button><span id="pg"></span><button id="next"><svg class="ico"><use href="/static/icons.svg?v=2#chevronright"/></svg></button></div><div id="plate"></div><div id="over"></div><div id="kpi"></div></div>
+      <div id="right"><div id="wheel"></div></div>
+    </div></section>
+    <section class="page empty" id="data" inert><div class="none" data-t="none"></div><div class="dash">
+      <div><section><h2 data-t="sols"></h2><table id="sols"></table></section><section id="saidSec" hidden><h2 data-t="said"></h2><table id="said"></table></section><section><h2 data-t="util"></h2><div id="utilChart"></div></section></div>
+      <div><section><h2 id="zoneTitle"></h2><div class="tiles" id="tiles"></div><table id="stats"></table></section></div>
+    </div></section>
+  </div></div>
+</main>
+
+<div id="tour" hidden><div id="veil"></div><div id="tcard" role="dialog"></div></div>
+
+<dialog id="dlg" closedby="any">
+  <h2><span data-t="cond"></span><span id="dlgFor"></span></h2>
+  <div class="halves"><div class="form">
+    <label data-shape="round"><span data-t="f_plate_d"></span><input id="plate_d" type="number" title="" step="1"></label>
+    <label data-shape="round"><span data-t="f_hole_d"></span><input id="hole_d" type="number" title="" step="1"></label>
+    <label data-shape="rect"><span data-t="f_plate_w"></span><input id="plate_w" type="number" title="" step="1"></label>
+    <label data-shape="rect"><span data-t="f_plate_h"></span><input id="plate_h" type="number" title="" step="1"></label>
+    <label><span data-t="f_spacing"></span><input id="spacing" type="number" title="" step="0.5"></label>
+    <label><span data-t="f_edge"></span><input id="edge" type="number" title="" step="0.5"></label>
+    <label data-shape="round"><span data-t="f_fai_radius"></span><input id="fai_radius" type="number" title="" step="10"></label>
+    <label><span data-t="f_res"></span><select id="res"><option value="2">2 mm</option><option value="1">1 mm</option></select></label>
+    <div class="wide keyrow desk" hidden><label><span>OpenRouter API key<output id="keySays"></output></span><input id="key" type="password" autocomplete="off"></label><button id="keyCheck" data-t="check"></button><button id="keyClear" data-t="clear"></button></div>
+  </div><div class="form side">
+    <label><span data-t="f_algo"></span><select id="algo"></select></label>
+    <label class="sw-row"><span data-t="f_use_holes"></span><input id="use_holes" class="switch" type="checkbox"></label>
+    <div class="say"><label for="instruction"><span data-t="f_instruction"></span><span data-t="said"></span></label><button id="see"><span data-t="see"></span><svg class="ico"><use href="/static/icons.svg?v=2#chevronright"/></svg><span data-t="cond"></span></button><textarea id="instruction"></textarea></div>
+  </div></div>
+  <div class="btns"><div class="lead"><div id="shape" role="group"><button data-v="round" data-t="round"></button><button data-v="rect" data-t="rect"></button></div><span class="dim mono desk" id="ver" hidden></span></div><button class="ghost" id="dlgReset" data-t="reset" hidden></button><button class="ghost" id="dlgCancel" data-t="cancel"></button><button class="primary" id="dlgSave" data-t="save"></button></div>
+</dialog>
+<dialog id="ask" aria-labelledby="askMsg"><form method="dialog"><h2 id="askMsg"></h2><div class="btns"><button class="ghost" data-t="cancel"></button><button class="primary" value="ok" data-t="remove"></button></div></form></dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ico = n => `<svg class="ico"><use href="/static/icons.svg?v=2#${n}"/></svg>`;
+const P = {50:'#F3F1EC',100:'#EDEBE6',200:'#D9D7D2',300:'#BFBDB9',400:'#A3A19D',500:'#888681',600:'#6D6C67',700:'#54524E',800:'#3C3A36'}, ACCENT = '#C8502D';
+const ZONES = () => [['centre', t('centre')], ['A', 'A'], ['B', 'B'], ['C', 'C']];
+const L = {
+  zh: {title: 'OpenNesting', cond: '排版條件', newGroup: '新增群組', upDxf: '上傳 DXF', upDir: '上傳資料夾', layout: '排版', data: '數據', dl: '下載', run: '執行', none: '沒有數據',
+    sols: '方案', util: '各爐利用率', zones: '區域　{0} 爐', f_plate_d: '料盤直徑 mm', f_hole_d: '中心孔直徑 mm', round: '圓形', rect: '矩形', f_plate_w: '板長 mm', f_plate_h: '板寬 mm', pieces: '工件　{0} 爐', f_spacing: '零件間距 mm', f_edge: '邊緣距離 mm',
+    f_fai_radius: '中心區半徑 mm', f_res: '精度', f_algo: '算法', f_use_holes: '工件孔內排列', f_instruction: '排版指示（AI 算法選項）', f_hint: '例如: 工件1與工件2集中在同一區域', see: '視窗化', cancel: '取消', save: '儲存', reset: '還原預設',
+    centre: '中心區', fai: '中心', faiTip: '這個料號要優先排在料盤中心的件數', mirror: '鏡像', mirrorTip: '數量中要以鏡像（翻面）排列的件數', away: '安全距離', awayTip: '與其他工件的最小距離。不低於零件間距，留空就用零件間距；與盤緣仍是邊緣距離', update: '有新版本 {0}', a_all: '三種都跑，並排比較', a_search: '每爐試多種策略，取最省空間的', a_jev: '搜尋並遵守排版指示，需要 API key', a_quick: '由大到小排一次，最快', nest: '排版', qty: '數量', del: '刪除 {0}？', delGroup: '刪除群組 {0}？', copied: '已複製 {0} 件', group: '新群組',
+    rename: '重新命名', remove: '刪除', copy: '複製', paste: '貼上', noDxf: '沒有 DXF', upFail: '上傳失敗', nothing: '沒有零件可排入', plate: '爐', pcs: '件',
+    left: '未排 {0}', utilp: '利用率 %', gap: '最小間距 mm', algo: '算法', plates: '爐數', parts: '件數', free: '末爐空位 %', gapc: '間距', sec: '秒',
+    part: '料號', dist: '分佈', total: '合計', unplaced: '未排入 {0}', queue: '排隊 {0}', keySet: '已設定', clear: '清除', check: '檢查', checking: '檢查中', keyOk: '可以使用', lib: '工件總覽', libName: '工件資料', choose: '選擇', move: '移動', noGroup: '先新增群組',
+    said: '排版指示', rule: '限制', on: '爐', r_first: '優先', r_last: '最後', r_together: '擺一起', r_turn360: '不轉', r_turn90: '只正交', r_centre: '中心 {0} 件', r_mirror: '鏡像 {0} 件', r_gap: '距離至少 {0} mm', r_most: '每爐最多 {0} 件', r_apart: '不同爐', r_holes: '孔內排列', r_solid: '孔內不排', r_other: '其餘指示', r_not: '不在{0}', r_no: '未採用', r_room: '放不下',
+    z_centre: '中心區', z_rim: '盤緣', z_A: 'A 區', z_B: 'B 區', z_C: 'C 區', z_left: '左半', z_right: '右半', z_top: '上半', z_bottom: '下半',
+    tut: '導覽', tutEsc: '退出', tutGroup: '範例群組', tut0: '排版條件', tut0p: '料盤的形狀與尺寸、零件間距、邊緣距離與算法在這裡設定，是所有群組的預設值。', tut1: '加入圖檔', tut1p: '新增群組，或上傳 DXF 與整個資料夾。',
+    tut2: '工件總覽', tut2p: '列出所有群組裡的圖檔，可依料號搜尋，勾選後加入其他群組。', tut3: '設定工件', tut3p: '點一下料號，設定數量、優先排在料盤中心的件數、鏡像件數與安全距離。改完就會儲存。', tut4: '執行排版', tut4p: '排這個群組。結果顯示在右側料盤，可切換方案並下載。',
+    tut5: '排版指示', tut5p: '給 AI 的排版指示，例如哪些工件要擺一起，排在哪一區，每板最多排幾件。'},
+  cn: {title: 'OpenNesting', cond: '排版条件', newGroup: '新建分组', upDxf: '上传 DXF', upDir: '上传文件夹', layout: '排版', data: '数据', dl: '下载', run: '运行', none: '没有数据',
+    sols: '方案', util: '各炉利用率', zones: '区域　{0} 炉', f_plate_d: '料盘直径 mm', f_hole_d: '中心孔直径 mm', round: '圆形', rect: '矩形', f_plate_w: '板长 mm', f_plate_h: '板宽 mm', pieces: '工件　{0} 炉', f_spacing: '零件间距 mm', f_edge: '边缘距离 mm',
+    f_fai_radius: '中心区半径 mm', f_res: '精度', f_algo: '算法', f_use_holes: '工件孔内排列', f_instruction: '排版指示（AI 算法选项）', f_hint: '例如: 工件1与工件2集中在同一区域', see: '窗口化', cancel: '取消', save: '保存', reset: '恢复默认',
+    centre: '中心区', fai: '中心', faiTip: '这个料号要优先排在料盘中心的件数', mirror: '镜像', mirrorTip: '数量中以镜像（翻面）排列的件数', away: '安全距离', awayTip: '与其他工件的最小距离。不低于零件间距，留空就用零件间距；与盘缘仍是边缘距离', update: '有新版本 {0}', a_all: '三种都跑，并排比较', a_search: '每炉试多种策略，取最省空间的', a_jev: '搜索并遵守排版指示，需要 API key', a_quick: '由大到小排一次，最快', nest: '排版', qty: '数量', del: '删除 {0}？', delGroup: '删除分组 {0}？', copied: '已复制 {0} 件', group: '新分组',
+    rename: '重命名', remove: '删除', copy: '复制', paste: '粘贴', noDxf: '没有 DXF', upFail: '上传失败', nothing: '没有零件可排入', plate: '炉', pcs: '件',
+    left: '未排 {0}', utilp: '利用率 %', gap: '最小间距 mm', algo: '算法', plates: '炉数', parts: '件数', free: '末炉空位 %', gapc: '间距', sec: '秒',
+    part: '料号', dist: '分布', total: '合计', unplaced: '未排入 {0}', queue: '排队 {0}', keySet: '已设置', clear: '清除', check: '检查', checking: '检查中', keyOk: '可以使用', lib: '工件总览', libName: '工件库', choose: '选择', move: '移动', noGroup: '请先新建分组',
+    said: '排版指示', rule: '限制', on: '炉', r_first: '优先', r_last: '最后', r_together: '摆一起', r_turn360: '不转', r_turn90: '只正交', r_centre: '中心 {0} 件', r_mirror: '镜像 {0} 件', r_gap: '距离至少 {0} mm', r_most: '每炉最多 {0} 件', r_apart: '不同炉', r_holes: '孔内排列', r_solid: '孔内不排', r_other: '其余指示', r_not: '不在{0}', r_no: '未采用', r_room: '放不下',
+    z_centre: '中心区', z_rim: '盘缘', z_A: 'A 区', z_B: 'B 区', z_C: 'C 区', z_left: '左半', z_right: '右半', z_top: '上半', z_bottom: '下半',
+    tut: '引导', tutEsc: '退出', tutGroup: '示例分组', tut0: '排版条件', tut0p: '料盘的形状与尺寸、零件间距、边缘距离与算法在这里设置，是所有分组的默认值。', tut1: '添加图纸', tut1p: '新建分组，或上传 DXF 与整个文件夹。',
+    tut2: '工件总览', tut2p: '列出所有分组里的图纸，可按料号搜索，勾选后加入其他分组。', tut3: '设置工件', tut3p: '点一下料号，设置数量、优先排在料盘中心的件数、镜像件数与安全距离。改完就会保存。', tut4: '运行排版', tut4p: '对这个分组排版。结果显示在右侧料盘，可切换方案并下载。',
+    tut5: '排版指示', tut5p: '给 AI 的排版指示，例如哪些工件要摆一起，排在哪一区，每板最多排几件。'},
+  en: {title: 'OpenNesting', cond: 'Conditions', newGroup: 'New group', upDxf: 'Upload DXF', upDir: 'Upload folder', layout: 'Layout', data: 'Data', dl: 'Export', run: 'Run', none: 'No data',
+    sols: 'Solutions', util: 'Utilization per plate', zones: 'Zones　Plate {0}', f_plate_d: 'Plate diameter mm', f_hole_d: 'Centre hole mm', round: 'Round', rect: 'Rectangular', f_plate_w: 'Sheet length mm', f_plate_h: 'Sheet width mm', pieces: 'Parts　Plate {0}', f_spacing: 'Part spacing mm', f_edge: 'Edge distance mm',
+    f_fai_radius: 'Centre zone radius mm', f_res: 'Resolution', f_algo: 'Algorithm', f_use_holes: 'Nest inside part holes', f_instruction: 'Instruction (AI algorithm option)', f_hint: 'e.g. keep part 1 and part 2 in the same zone', see: 'Pop out', cancel: 'Cancel', save: 'Save', reset: 'Use default',
+    centre: 'Centre', fai: 'Core', faiTip: 'How many of this part to place nearest the plate centre', mirror: 'Mirrored', mirrorTip: 'How many of the quantity to place mirrored, that is turned over', away: 'Clearance', awayTip: 'Least distance to every other part. Never below the part spacing, which is used when this is empty; the plate edge keeps its own distance', update: 'Version {0} is available', a_all: 'Run all three and compare', a_search: 'Many strategies per plate, the tightest kept', a_jev: 'Search that keeps to the instruction, needs an API key', a_quick: 'One pass, largest first, fastest', nest: 'Nest', qty: 'Qty', del: 'Delete {0}?', delGroup: 'Delete group {0}?', copied: 'Copied {0}', group: 'New group',
+    rename: 'Rename', remove: 'Delete', copy: 'Copy', paste: 'Paste', noDxf: 'No DXF', upFail: 'Upload failed', nothing: 'Nothing to nest', plate: 'plate', pcs: 'pcs',
+    left: '{0} left', utilp: 'Utilization %', gap: 'Min gap mm', algo: 'Algorithm', plates: 'Plates', parts: 'Parts', free: 'Last free %', gapc: 'Gap', sec: 's',
+    part: 'Part', dist: 'Distribution', total: 'Total', unplaced: 'Unplaced {0}', queue: 'Queue {0}', keySet: 'Saved', clear: 'Clear', check: 'Check', checking: 'Checking', keyOk: 'Works', lib: 'Parts', libName: 'Part library', choose: 'Select', move: 'Move to', noGroup: 'Add a group first',
+    said: 'Instruction', rule: 'Rule', on: 'Plates', r_first: 'First', r_last: 'Last', r_together: 'Together', r_turn360: 'No rotation', r_turn90: 'Square only', r_centre: 'Core {0}', r_mirror: 'Mirrored {0}', r_gap: 'At least {0} mm apart', r_most: 'At most {0} a plate', r_apart: 'Separate plates', r_holes: 'Holes used', r_solid: 'Holes kept empty', r_other: 'The rest', r_not: 'Not {0}', r_no: 'Not kept', r_room: 'No room',
+    z_centre: 'Centre', z_rim: 'Rim', z_A: 'Sector A', z_B: 'Sector B', z_C: 'Sector C', z_left: 'Left half', z_right: 'Right half', z_top: 'Top half', z_bottom: 'Bottom half',
+    tut: 'Tutorial', tutEsc: 'to exit', tutGroup: 'Sample group', tut0: 'Conditions', tut0p: 'Plate shape and size, part spacing, edge distance and the algorithm are set here, as the default for every group.', tut1: 'Add drawings', tut1p: 'Add a group, or upload DXF files or a whole folder.',
+    tut2: 'Parts', tut2p: 'Every drawing in your groups, searchable by part number. Tick parts to add them to another group.', tut3: 'Set up a part', tut3p: 'Click a part to set its quantity, how many go nearest the plate centre, how many are mirrored, and its clearance. Changes are saved as you make them.', tut4: 'Run', tut4p: 'Nests this group. The result appears on the plate to the right, where you can compare solutions and export.',
+    tut5: 'Instruction', tut5p: 'The instruction for the AI: which parts go together, in which zone, how many a plate at most.'},
+  ja: {title: 'OpenNesting', cond: '配置条件', newGroup: '新規グループ', upDxf: 'DXF をアップロード', upDir: 'フォルダをアップロード', layout: '配置', data: 'データ', dl: '出力', run: '実行', none: 'データなし',
+    sols: '配置案', util: 'プレート別利用率', zones: 'ゾーン　プレート {0}', f_plate_d: 'プレート直径 mm', f_hole_d: '中心穴の直径 mm', round: '円形', rect: '矩形', f_plate_w: '板の長さ mm', f_plate_h: '板の幅 mm', pieces: '部品　プレート {0}', f_spacing: '部品間隔 mm', f_edge: '縁の間隔 mm',
+    f_fai_radius: '中心ゾーン半径 mm', f_res: '解像度', f_algo: 'アルゴリズム', f_use_holes: '穴の中への配置', f_instruction: '配置指示（AI アルゴリズム用）', f_hint: '例：部品 1 と部品 2 を同じ領域にまとめる', see: 'ウィンドウ化', cancel: 'キャンセル', save: '保存', reset: '既定値に戻す',
+    centre: '中心ゾーン', fai: '中心', faiTip: 'この部品をプレートの中心に優先して置く個数', mirror: '鏡像', mirrorTip: '数量のうち、鏡像（裏返し）で配置する個数', away: '安全距離', awayTip: '他の部品との最小距離。部品間隔より小さくはならず、空欄なら部品間隔を使います。縁との距離は変わりません', update: '新しいバージョン {0} があります', a_all: '3 つすべて実行して比較', a_search: 'プレートごとに複数の戦略を試し、最も詰まったものを採用', a_jev: '配置指示を守る探索。API キーが必要', a_quick: '大きい順に 1 回だけ配置。最速', nest: '配置を実行', qty: '数量', del: '{0} を削除しますか？', delGroup: 'グループ {0} を削除しますか？', copied: '{0} 件コピーしました', group: '新規グループ',
+    rename: '名前を変更', remove: '削除', copy: 'コピー', paste: '貼り付け', noDxf: 'DXF なし', upFail: 'アップロードに失敗しました', nothing: '配置できる部品がありません', plate: '枚目', pcs: '個',
+    left: '未配置 {0}', utilp: '利用率 %', gap: '最小間隔 mm', algo: 'アルゴリズム', plates: '枚数', parts: '個数', free: '最終空き %', gapc: '間隔', sec: '秒',
+    part: '品番', dist: '分布', total: '合計', unplaced: '未配置 {0}', queue: '待ち {0}', keySet: '設定済み', clear: '消去', check: '確認', checking: '確認中', keyOk: '使用できます', lib: '部品一覧', libName: '部品ライブラリ', choose: '選択', move: '移動', noGroup: '先にグループを作成してください',
+    said: '配置指示', rule: 'ルール', on: 'プレート', r_first: '最初', r_last: '最後', r_together: 'まとめる', r_turn360: '回転なし', r_turn90: '直交のみ', r_centre: '中心 {0} 個', r_mirror: '鏡像 {0} 個', r_gap: '{0} mm 以上離す', r_most: '1 枚に {0} 個まで', r_apart: '別プレート', r_holes: '穴の中に配置', r_solid: '穴の中は空ける', r_other: 'その他の指示', r_not: '{0}以外', r_no: '不採用', r_room: '入らない',
+    z_centre: '中心ゾーン', z_rim: '縁', z_A: 'A ゾーン', z_B: 'B ゾーン', z_C: 'C ゾーン', z_left: '左半分', z_right: '右半分', z_top: '上半分', z_bottom: '下半分',
+    tut: 'ガイド', tutEsc: 'で終了', tutGroup: 'サンプルグループ', tut0: '配置条件', tut0p: 'プレートの形状と寸法、部品間隔、縁の間隔、アルゴリズムをここで設定します。全グループの既定値になります。', tut1: '図面を追加', tut1p: 'グループを作成するか、DXF やフォルダごとアップロードします。',
+    tut2: '部品一覧', tut2p: '全グループの図面を一覧にし、品番で検索できます。選んで別のグループに追加します。', tut3: '部品を設定', tut3p: '品番をクリックして、数量、プレートの中心に優先して置く個数、鏡像の個数、安全距離を設定します。変更はその場で保存されます。', tut4: '配置を実行', tut4p: 'このグループを配置します。結果は右のプレートに表示され、案の切り替えと出力ができます。',
+    tut5: '配置指示', tut5p: 'AI への配置指示です。一緒に置く部品、置く領域、1 枚あたりの上限などを書きます。'},
+};
+// what the server words in Chinese: errors, the Jev note and how each solution came about
+const SERVER = [['歷史群組不可修改', '历史分组不可修改', 'Past groups are read-only', '過去のグループは変更できません'], ['名稱已存在', '名称已存在', 'Name already used', 'その名前は使われています'], ['名稱無效', '名称无效', 'Invalid name', '名前が無効です'], ['不可刪除', '无法删除', 'Cannot be deleted', '削除できません'], ['排隊已滿', '排队已满', 'Queue is full', '待ち行列がいっぱいです'],
+  ['排版指示沒有可用的限制', '排版指示中没有可用的限制', 'Nothing in the instruction could be applied', '適用できる配置指示がありません'], ['沒有排版指示', '没有排版指示', 'No instruction', '配置指示なし'], ['，ai_guided 等同 algo_search', '，ai_guided 等同于 algo_search', ': ai_guided is algo_search', '：ai_guided は algo_search と同じです'],
+  ['由大到小、靠左，一次排完。', '由大到小、靠左，一次排完。', 'Largest first, packed left, one pass.', '大きい順に左へ寄せ、1 回で配置します。'],
+  ['每爐試 ', '每炉试 ', 'Tries ', 'プレートごとに '], [' 種策略擇優；末兩爐聯合擇優。', ' 种策略择优；末两炉联合择优。', ' strategies per plate and keeps the best; the last two plates are chosen together.', ' 通りの戦略を試して最良を採用し、最後の 2 枚はまとめて選びます。'],
+  ['同樣的搜尋，每種策略都遵守排版指示：', '同样的搜索，每种策略都遵守排版指示：', 'The same search, every strategy keeping to the instruction: ', '同じ探索で、すべての戦略が配置指示を守ります：'], [' 條。', ' 条。', ' rules.', ' 件。'],
+  ['應以 sk-or- 開頭', '应以 sk-or- 开头', 'Starts with sk-or-', 'sk-or- で始まります'], ['API key 無效', 'API key 无效', 'Key not accepted', 'API キーが無効です'], ['額度不足', '额度不足', 'Out of credit', 'クレジット不足です'], ['key 沒有權限', 'key 没有权限', 'Not allowed', '権限がありません'],
+  ['請求太頻繁', '请求太频繁', 'Rate limited', 'リクエスト過多'], ['連不上 OpenRouter', '连不上 OpenRouter', 'Cannot connect', '接続できません'], ['Jev 沒有回應', 'Jev 没有响应', 'Jev error', 'Jev 応答なし'], ['Jev 回覆格式不對', 'Jev 回复格式不对', 'Bad Jev reply', 'Jev の応答が不正']];
+const LANGS = {zh: ['zh-Hant', '繁體中文'], cn: ['zh-Hans', '简体中文'], en: ['en', 'English'], ja: ['ja', '日本語']};   // in the order of SERVER's columns
+// zh-TW, zh-HK and zh-Hant are read in traditional characters, every other zh in simplified ones
+const tongue = l => /^zh(-hans|(?!.*-(hant|tw|hk|mo)))/i.test(l) ? 'cn' : l.slice(0, 2);
+// the one last picked here, else the one the desktop app was installed in (?lang=), else the browser's
+let lang = [localStorage.lang, new URLSearchParams(location.search).get('lang'), ...navigator.languages.map(tongue)].find(l => Object.hasOwn(LANGS, l)) ?? 'en';
+// a rectangular sheet is 板 in Chinese, not 爐 (a furnace load). sheet(): is what the page shows, or would nest on, one?
+const sheet = () => (run ? run.cfg : cur()).shape === 'rect';
+const board = (s, on) => on ? s.replace(/[爐炉]/g, '板').replaceAll('盤緣', '板緣').replaceAll('盘缘', '板缘') : s;
+const say = (k, on, ...a) => board(L[lang][k], on).replace(/\{(\d)\}/g, (_, i) => a[i]);
+const t = (k, ...a) => say(k, sheet(), ...a);
+const srv = m => board(SERVER.reduce((x, s) => x.replaceAll(s[0], s[Object.keys(LANGS).indexOf(lang)]), String(m)), sheet());
+function applyLang() {
+  [document.documentElement.lang, $('lang').textContent] = LANGS[lang]; $('jp').disabled = lang !== 'ja'; $('sc').disabled = lang !== 'cn'; document.title = t('title');
+  document.querySelectorAll('[data-t]').forEach(e => e.textContent = t(e.dataset.t));
+  document.querySelectorAll('[data-tt]').forEach(e => { e.dataset.tip = t(e.dataset.tt); e.setAttribute('aria-label', e.dataset.tip); });
+  $('find').placeholder = t('part'); $('instruction').placeholder = t('f_hint');
+}
+const color = i => `hsl(${(i * 137.5) % 360} 55% 68%)`;  // one colour per part, same in sidebar, cards and plate
+const NUMS = ['plate_d','hole_d','plate_w','plate_h','spacing','edge','fai_radius','res'];
+const pad = n => String(n).padStart(2, '0');
+// DXF y points up, SVG y points down: thumbnails flip the path so they match the plate view
+const thumb = (p, cls, fill) => `<svg class="${cls}" viewBox="${p.box[0]} ${-(p.box[1] + p.box[3])} ${p.box[2]} ${p.box[3]}"><path d="${p.path}" transform="scale(1,-1)" fill="${fill}" fill-rule="evenodd" stroke="#0006" vector-effect="non-scaling-stroke"/></svg>`;
+
+let tree = {groups: [], inbox: {}}, settings = {}, data = {}, open = new Set(), active = null;
+let at = null, saving = Promise.resolve();   // at: the part whose figures are open, [group, part]; saving: the last figure on its way to the server
+let sel = new Set(), selGroup = null, clip = null;
+let lib = false, libData = null, choosing = false, picked = new Set(), find = ['', ''];   // the part library and its ticked parts; find: the search of the work area and of the library, kept apart
+let run = null, sol = 0, plate = 0, page = 0, cards = [], mid = 0, pick = null, busy = null, busyT0 = 0, total = false, raw = false, dling = false;
+const temp = {};   // conditions changed for the example group: like its quantities (in data) they last as long as this page and are sent along to nest
+const runs = {}, loading = new Set();   // runs: last result per group; the server keeps them per cookie, so a reload brings them back
+
+async function api(url, body) {
+  const r = await fetch(url, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+// data-tip: what an element says under itself after a moment of being pointed at, or when the keyboard reaches it. In place of
+// title=, which the browser draws its own way. tipped(): a word with a dashed underline, its explanation in L[k + 'Tip'];
+// a field's name is no stop for Tab (stop = false), the field carries the explanation as its description
+const tipped = (k, stop = true) => `<abbr class="tip" ${stop ? 'tabindex="0"' : ''} data-tip="${esc(t(k + 'Tip'))}">${t(k)}</abbr>`;
+const named = s => `data-tip="${esc(s)}" aria-label="${esc(s)}"`;   // a button that is only an icon
+function tip(e) {
+  const el = /over|in$/.test(e.type) && e.target.closest?.('[data-tip]') || null, box = $('tip');
+  if (e.type === 'mouseout' ? e.relatedTarget : e.type === 'mouseover' && el === tip.el) return;   // on to another element: its mouseover follows
+  clearTimeout(tip.t); box.hidden = true; tip.el = el;
+  if (!el || e.type === 'focusin' && !el.matches(':focus-visible')) return;
+  tip.t = setTimeout(() => {
+    if (!el.isConnected) return;
+    // a part on the plate can be as wide as the plate: there it shows at the pointer
+    const r = el.matches('.pt') ? {left: e.clientX, top: e.clientY, bottom: e.clientY + 12} : el.getBoundingClientRect();
+    box.textContent = el.dataset.tip; box.hidden = false;
+    box.style.top = (r.bottom + 16 + box.offsetHeight > innerHeight ? r.top - 8 - box.offsetHeight : r.bottom + 8) + 'px';
+    box.style.left = Math.max(8, Math.min(r.left, innerWidth - box.offsetWidth - 8)) + 'px';
+  }, 400);
+}
+['mouseover', 'mouseout', 'focusin', 'focusout', 'pointerdown', 'keydown'].forEach(k => document.addEventListener(k, tip));
+let upd;  // desktop app: {latest, url} when GitHub has a newer release
+function toast(msg) { $('toast').textContent = srv(msg); $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), 3200); }
+const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message); } };
+// asks before something is deleted: true for the button, false for cancel or Esc
+const ask = msg => new Promise(done => { const d = $('ask'); $('askMsg').textContent = msg; d.returnValue = ''; d.onclose = () => done(d.returnValue === 'ok'); d.showModal(); });
+const group = id => tree.groups.find(g => g.id === id);
+const groupEl = id => [...document.querySelectorAll('.group')].find(g => g.dataset.g === id);
+
+/* ---------------- sidebar ---------------- */
+async function loadTree() {
+  tree = await api('/api/tree'); settings = tree.settings;
+  for (const g of tree.groups) g.settings = temp[g.id] || g.settings;
+  if (!loadTree.once) { loadTree.once = true; for (const r of await api('/api/runs')) runs[r.job] = r; }
+  if (tree.inbox.files.length) ensure(tree.inbox.id, true).then(renderSide, e => toast(e.message)); else delete data[tree.inbox.id];
+  // the group on screen: the current one, else the one clicked last time, else the first
+  const want = group(active) ? active : group(localStorage.group) ? localStorage.group : tree.groups[0]?.id ?? null;
+  if (lib) loadLib(); else libData = null;   // uploads and copies change what the library holds
+  renderSide();
+  if (want !== active) select(want, true); else if (!run && !busy) emptyPlate();
+}
+const loadLib = guard(async () => { libData = await api('/api/library'); if (lib) renderSide(); });
+// the search: by part number, anywhere in it
+const hit = n => n.toLowerCase().includes(find[+lib].trim().toLowerCase());
+const shown = g => open.has(g.id) || (!!find[+lib].trim() && g.files.some(hit));   // a search opens the groups it finds something in
+// groups open at once with spinners; their drawings are parsed in the background
+function fill() {
+  for (const g of tree.groups) if (shown(g) && !data[g.id] && !loading.has(g.id)) {
+    loading.add(g.id);
+    // shortcut: a group that failed stays in loading (a search would ask for it again without end), reload the page to retry
+    ensure(g.id).then(() => loading.delete(g.id), e => { open.delete(g.id); toast(e.message); }).finally(renderSide);
+  }
+}
+async function ensure(id, force) { if (force || !data[id]) data[id] = await api('/api/job?job=' + encodeURIComponent(id)); return data[id]; }
+
+const spacing = id => (group(id)?.settings || settings).spacing;
+// what sets a part apart besides its quantity: centre pieces, mirrored pieces, a distance of its own
+const extras = (p, id) => [['fai', p.fai], ['mirror', Math.min(p.mirror, p.qty)], ['away', p.gap > spacing(id) ? p.gap : 0]]
+  .filter(x => x[1]).map(([k, n]) => `<span class="f mono" data-k="${k}">${t(k)} ${n}</span>`).join('');
+function rowHtml(p, i, gid, loose, readonly, on = at?.[0] === gid && at[1] === p.name) {
+  const row = tag => `<${tag} class="row ${selGroup === gid && sel.has(p.name) ? 'sel' : ''}" draggable="${!readonly}" data-n="${esc(p.name)}">
+    ${thumb(p, 'th', color(i))}
+    <div class="nm" data-tip="${esc(p.name)}"><b class="mono">${esc(p.name)}</b><div class="more"><span class="dim mono">${p.w} × ${p.h}</span>${loose ? '' : `<span class="own">${extras(p, gid)}</span>`}</div></div>
+    ${loose ? '' : `<span class="q mono">${p.qty}</span>`}${readonly ? '' : `<button class="rm" data-a="rm">${ico('x')}</button>`}
+  </${tag}>`;
+  if (loose) return row('div');
+  // the name makes the browser shut the part that was open before
+  return `<details class="part" name="${gid && 'part'}" ${on ? 'open' : ''}>${row('summary')}<div class="set">${[['qty', p.qty], ['fai', p.fai, 'fai'], ['mirror', p.mirror, 'mirror'], ['gap', p.gap || '', 'away']].map(([k, v, tip]) =>
+    `<label data-k="${k}"><span>${tip ? tipped(tip, false) : t(k)}${k === 'gap' ? ' mm' : ''}</span><input class="num" type="number" title="" min="0" step="any" data-k="${k}" value="${v}" ${tip ? `aria-description="${esc(t(tip + 'Tip'))}"` : ''} placeholder="${k === 'gap' ? spacing(gid) : ''}"></label>`).join('')}</div></details>`;
+}
+const loadingRow = n => `<div class="row" data-n="${esc(n)}"><svg class="th" viewBox="0 0 24 24"><circle class="spin" cx="12" cy="12" r="8" fill="none" stroke="${P[400]}" stroke-width="2" stroke-linecap="round" stroke-dasharray="14 37"/></svg><div class="nm"><b class="mono">${esc(n)}</b></div></div>`;
+// the part library: every drawing once, no quantities; ticked parts are copied into a group
+function libHtml() {
+  const parts = (libData?.parts || []).map((p, i) => hit(p.name) ? `<div class="row ${picked.has(p.name) ? 'sel' : ''}" data-n="${esc(p.name)}">${choosing ? `<i class="box">${ico('check')}</i>` : ''}
+    ${thumb(p, 'th', color(i))}<div class="nm" data-tip="${esc(p.name)}"><b class="mono">${esc(p.name)}</b><span class="dim mono">${p.w} × ${p.h}</span></div></div>` : '').filter(Boolean);
+  return `<div class="group lib open ${choosing ? 'choosing' : ''}" data-g=""><div class="ghead"><span class="gname">${t('libName')}</span>
+    ${libData ? `<span class="gcount mono">${parts.length}</span><span class="gact"><button data-a="choose" class="${choosing ? 'on' : ''}" aria-pressed="${choosing}" ${named(t('choose'))}>${ico('checksquare')}</button><button data-a="move" ${named(t('move'))} ${picked.size ? '' : 'disabled'}>${ico('foldermove')}</button></span>` : '<span class="gact"><span class="ring"></span></span>'}</div>
+    <div class="gbody"><div>${parts.join('')}</div></div></div>`;
+}
+function renderSide() {
+  const on = document.activeElement?.closest('.num'), typed = on?.value;   // a field being typed in stays so: another group's result may come in meanwhile
+  if (on) on.value = on.defaultValue;
+  if (lib) { $('groups').innerHTML = libHtml(); return syncGo(); }
+  const rows = (id, files, loose, ro) => data[id] ? data[id].parts.map((p, i) => hit(p.name) ? rowHtml(p, i, id, loose, ro) : '').join('') : files.filter(hit).map(loadingRow).join('');
+  $('groups').innerHTML = tree.groups.map(g => {
+    const run_ = busy === g.id;
+    if (!g.files.some(hit) && find[0].trim()) return '';
+    return `<div class="group ${shown(g) ? 'open' : ''} ${run_ ? 'busy' : ''} ${active === g.id ? 'active' : ''} ${(g.settings || settings).shape === 'rect' ? 'sheet' : ''}" data-g="${esc(g.id)}">
+      <div class="ghead"><svg class="ico chev"><use href="/static/icons.svg?v=2#chevronright"/></svg><span class="gname">${esc(g.name)}</span>
+        <span class="gcount mono">${g.files.length}</span>
+        <span class="gact">${run_ ? '<span class="ring"></span>' : `<button data-a="cond" class="${g.settings ? 'on' : ''}" ${named(t('cond'))}>${ico('sliders')}</button><button data-a="run" ${named(t('nest'))}>${ico('play')}</button>`}</span></div>
+      <div class="gbody"><div>${rows(g.id, g.files, false, g.readonly)}</div></div></div>`;
+  }).join('') +
+  // loose uploads wait here, below the groups, until dragged into one
+  (tree.inbox.files.some(hit) ? `<div class="group inbox open" data-g="${esc(tree.inbox.id)}"><div class="gbody"><div>${rows(tree.inbox.id, tree.inbox.files, true, false)}</div></div></div>` : '');
+  const same = on && document.querySelector(`.part[open] .num[data-k=${on.dataset.k}]`);
+  if (same) { same.focus(); same.value = ''; same.value = typed; }   // emptied first: that leaves the caret at the end
+  syncGo(); fill();
+}
+function syncGo() { $('which').firstElementChild.textContent = group(active)?.name ?? ''; $('go').disabled = !active || !!busy; }
+// switch the canvas to a group: its kept result, the wait plate while it runs, else the start screen
+function select(id, force) {
+  if (id === active && !force) return;
+  active = id; if (id) localStorage.group = id;
+  document.querySelectorAll('.group').forEach(x => x.classList.toggle('active', x.dataset.g === id));
+  syncGo();
+  pick = null; run = runs[id] || null;
+  if (run) { sol = plate = 0; setTotal(false); }
+  else { emptyPlate(); if (id && busy === id) $('plate').innerHTML = waitPlate(((Date.now() - busyT0) / 1000).toFixed(0)); }
+}
+
+function toggle(id) {
+  const here = active === id;   // clicking another open group only switches to it
+  select(id);
+  const on = !(open.has(id) && here);
+  on ? open.add(id) : open.delete(id); groupEl(id).classList.toggle('open', on); fill();
+}
+// a click marks a part, which is what Ctrl+C and a drag take; with Ctrl it joins those marked before
+function mark(id, n, more) {
+  if (selGroup !== id || !more) sel.clear();
+  selGroup = id; sel.has(n) ? sel.delete(n) : sel.add(n);
+  document.querySelectorAll('.row').forEach(r => r.classList.toggle('sel', r.closest('.group').dataset.g === id && sel.has(r.dataset.n)));
+}
+const figures = p => [p.qty, p.fai, p.mirror, p.gap];
+// a figure is kept as its field is left; for the example group in the page only. A distance not above the part spacing is none of its own
+const keep = guard(async i => {
+  const row = i.closest('.part').firstElementChild, id = i.closest('.group').dataset.g, k = i.dataset.k, p = data[id]?.parts.find(p => p.name === row.dataset.n);
+  if (!p) return;
+  let v = Math.max(0, +i.value || 0);
+  v = k !== 'gap' ? Math.min(5000, Math.round(v)) : v > spacing(id) ? Math.min(200, v) : 0;
+  i.value = i.defaultValue = k === 'gap' ? v || '' : v;   // the default is what Esc goes back to
+  if (v === p[k]) return;
+  const was = p[k]; p[k] = v;
+  row.querySelector('.q').textContent = p.qty; row.querySelector('.own').innerHTML = extras(p, id);
+  if (group(id).readonly) return;
+  const body = {job: id, qty: {[p.name]: figures(p)}};
+  try { await (saving = saving.then(() => api('/api/save', body))); }   // one after another: each rewrites the group's file
+  catch (e) { p[k] = was; saving = Promise.resolve(); renderSide(); throw e; }
+});
+const transfer = guard(async (src, names, dst, move) => {
+  if (!names.length || src === dst) return;
+  const g = group(src);
+  await api('/api/transfer', {src, names, dst, move: move && !(g && g.readonly)});
+  delete data[src]; delete data[dst];
+  for (const id of [src, dst]) if (open.has(id)) await ensure(id);
+  sel.clear(); await loadTree();
+});
+// swap a label for an input; Enter or blur commits, Escape cancels
+function inlineEdit(el, value, cls, commit) {
+  const input = Object.assign(document.createElement('input'), {className: cls, value});
+  el.closest('.row')?.setAttribute('draggable', false);
+  el.replaceWith(input); input.focus(); input.select();
+  let done = false;
+  const end = guard(async ok => {
+    if (done) return; done = true;
+    const v = input.value.trim();
+    try { if (ok && v && v !== value) await commit(v); } finally { await loadTree(); }
+  });
+  input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); };
+  input.onblur = () => end(true);
+  input.onclick = e => e.stopPropagation();
+}
+function rename(id) {
+  const g = group(id), span = groupEl(id)?.querySelector('.gname');
+  if (!g || !span || g.readonly) return;
+  inlineEdit(span, g.name, 'gname edit', async name => {
+    const job = (await api('/api/rename', {job: id, name})).job;
+    for (const m of [data, runs]) if (m[id]) { m[job] = m[id]; delete m[id]; }
+    if (open.delete(id)) open.add(job);
+    if (active === id) { active = job; localStorage.group = job; }
+    if (at?.[0] === id) at[0] = job;
+  });
+}
+function renamePart(id, n) {
+  const b = [...(groupEl(id)?.querySelectorAll('.row') || [])].find(r => r.dataset.n === n)?.querySelector('.nm b');
+  if (b) inlineEdit(b, n, 'edit mono', async name => { await api('/api/rename', {job: id, part: n, name}); sel.clear(); await ensure(id, true); });
+}
+const removePart = guard(async (id, n) => {
+  if (!await ask(t('del', n))) return;
+  await api('/api/remove', {job: id, name: n});
+  if (id !== tree.inbox.id) await ensure(id, true);
+  await loadTree();
+});
+const removeGroup = guard(async id => {
+  if (!await ask(t('delGroup', group(id).name))) return;
+  await api('/api/rmgroup', {job: id});
+  delete data[id]; delete runs[id]; open.delete(id);
+  await loadTree();
+});
+const copyGroup = guard(async id => { await api('/api/copy', {job: id}); await loadTree(); });
+function copyParts(id, n) { clip = {src: id, names: selGroup === id && sel.has(n) ? [...sel] : [n]}; toast(t('copied', clip.names.length)); }
+$('addGroup').onclick = guard(async () => { const job = (await api('/api/group', {job: '', name: t('group')})).job; await loadTree(); select(job); rename(job); });
+
+/* right-click menu: group = rename / delete / copy / paste, drawing = rename / delete / copy */
+$('groups').oncontextmenu = e => {
+  if (lib || beside()) return;
+  const g = e.target.closest('.group'), row = e.target.closest('.row');
+  if (!g || !(row || e.target.closest('.ghead')) || e.target.closest('input')) return;
+  e.preventDefault();
+  const id = g.dataset.g, n = row?.dataset.n, mine = !group(id)?.readonly, own = mine && busy !== id;
+  const items = row ? [[t('rename'), own && (() => renamePart(id, n))], [t('remove'), own && (() => removePart(id, n))], [t('copy'), mine && (() => copyParts(id, n))]]
+    : [[t('rename'), own && (() => rename(id))], [t('remove'), own && (() => removeGroup(id))], [t('copy'), mine && (() => copyGroup(id))], [t('paste'), own && clip && (() => transfer(clip.src, clip.names, id, false))]];
+  popup(items, e.clientX, e.clientY, 144);
+};
+// items: [label, action or false when unavailable, is the current choice]
+function popup(items, x, y, minW) {
+  const m = $('menu');
+  m.innerHTML = items.map(([t, f, on], i) => `<button role="menuitem" data-i="${i}" class="${on ? 'on' : ''}" style="animation-delay:${Math.min(i, 8) * 20}ms" ${f ? '' : 'disabled'}>${esc(t)}</button>`).join('');
+  m.onclick = ev => { const b = ev.target.closest('button'); if (b) { closeMenu(); items[b.dataset.i][1](); } };
+  m.style.minWidth = minW + 'px';
+  m.style.left = Math.min(x, innerWidth - m.offsetWidth - 8) + 'px'; m.style.top = Math.min(y, innerHeight - m.offsetHeight - 8) + 'px';
+  m.classList.add('on'); (m.querySelector('.on') || m.querySelector('button:not(:disabled)'))?.focus();
+}
+function closeMenu() { for (const id of ['menu', 'which', 'lang']) $(id).classList.remove('on', 'open'); }
+$('menu').onkeydown = e => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault(); e.stopPropagation();
+  const b = [...$('menu').querySelectorAll('button:not(:disabled)')];
+  b[(b.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : b.length - 1)) % b.length]?.focus();
+};
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#menu, #which, #lang')) closeMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+// a button that opens the popup under itself and shuts it again
+const picker = (id, items) => $(id).onclick = () => {
+  const was = $(id).classList.contains('open'), r = $(id).getBoundingClientRect();
+  closeMenu(); if (was) return;
+  popup(items(), r.left, r.bottom + 4, r.width); $(id).classList.add('open');
+};
+picker('which', () => tree.groups.map(g => [g.name, () => select(g.id), g.id === active]));
+picker('lang', () => Object.entries(LANGS).map(([k, [, name]]) => [name, () => { lang = localStorage.lang = k; applyLang(); renderSide(); if (run) draw(); }, k === lang]));
+$('go').onclick = () => nest(active);
+
+$('libBtn').onclick = () => {
+  lib = !lib; $('libBtn').classList.toggle('on', lib); $('libBtn').setAttribute('aria-pressed', lib); $('find').value = find[+lib];
+  if (lib && !libData) loadLib();
+  renderSide(); $('groups').scrollTop = 0;
+};
+$('find').oninput = e => { find[+lib] = e.target.value; renderSide(); };
+// "move" copies: the library keeps its drawings. Each ticked part comes from the group the library found it in.
+const moveTo = guard(async dst => {
+  const by = {}, n = picked.size;
+  for (const p of libData.parts) if (picked.has(p.name)) (by[p.job] ??= []).push(p.name);
+  for (const [src, names] of Object.entries(by)) if (src !== dst) await api('/api/transfer', {src, names, dst, move: false});
+  delete data[dst]; picked.clear(); choosing = false;
+  await loadTree(); toast(t('copied', n));
+});
+function libClick(e) {
+  const a = e.target.closest('[data-a]'), row = e.target.closest('.row');
+  if (a?.dataset.a === 'choose') { choosing = !choosing; picked.clear(); renderSide(); }
+  else if (a?.dataset.a === 'move') {
+    const r = a.getBoundingClientRect(), own = tree.groups.filter(g => !g.readonly && busy !== g.id);
+    own.length ? popup(own.map(g => [g.name, () => moveTo(g.id)]), r.left, r.bottom + 4, 144) : toast(t('noGroup'));
+  } else if (row && choosing) {
+    picked.has(row.dataset.n) ? picked.delete(row.dataset.n) : picked.add(row.dataset.n);
+    row.classList.toggle('sel', picked.has(row.dataset.n)); document.querySelector('[data-a=move]').disabled = !picked.size;
+  }
+}
+$('groups').onclick = guard(async e => {
+  const name = beside() && e.target.closest('.row')?.dataset.n;
+  if (name) { e.preventDefault(); return write(name); }   // it does not open
+  if (lib) return libClick(e);
+  const g = e.target.closest('.group'); if (!g) return;
+  const id = g.dataset.g, a = e.target.closest('[data-a]')?.dataset.a, row = e.target.closest('.row');
+  if (a === 'cond') return openCond(id);
+  if (a === 'run') return nest(id);
+  if (a === 'rm') return removePart(id, row.dataset.n);
+  if (row) {
+    if (e.target.closest('input')) return;
+    const part = row.closest('.part'), more = e.ctrlKey || e.metaKey, y = row.getBoundingClientRect().top;
+    if (more) { e.preventDefault(); document.querySelector('.part[open]')?.removeAttribute('open'); at = null; }   // marks several, opens none
+    else if (part) {   // the browser opens and shuts it once this is done
+      at = part.open ? null : [id, row.dataset.n];
+      if (at) requestAnimationFrame(() => {   // the one open before has shut: the row clicked stays where it was, and all of its figures show
+        $('groups').scrollTop += row.getBoundingClientRect().top - y; part.scrollIntoView({block: 'nearest'});
+        part.lastElementChild.animate({opacity: [0, 1], translate: ['0 -8px', '0 0']}, {duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)'});
+      });
+    }
+    if (id !== tree.inbox.id) select(id);
+    return mark(id, row.dataset.n, more);
+  }
+  if (e.target.closest('.ghead') && !e.target.closest('input')) toggle(id);
+});
+// the wheel steps the field being typed in; over any other it scrolls the list
+$('groups').addEventListener('wheel', e => {
+  const i = e.target.closest('.num'); if (!i || i !== document.activeElement) return;
+  e.preventDefault(); i.value = Math.max(0, (+i.value || +i.placeholder) + (e.deltaY < 0 ? 1 : -1));
+}, {passive: false});
+$('groups').addEventListener('focusout', e => { if (e.target.matches('.num')) keep(e.target); });
+// Enter: on to the same figure of the next part. Esc: back to the row, without what was typed
+$('groups').addEventListener('keydown', e => {
+  const i = e.target.closest('.num'); if (!i || !['Enter', 'Escape'].includes(e.key)) return;
+  const part = i.closest('.part'), id = i.closest('.group').dataset.g, next = part.nextElementSibling, row = next?.firstElementChild;
+  if (e.key === 'Escape') { i.value = i.defaultValue; at = null; part.open = false; part.firstElementChild.focus(); }
+  else if (!next) i.blur();
+  else { at = [id, row.dataset.n]; next.open = true; mark(id, row.dataset.n); next.querySelector(`.num[data-k=${i.dataset.k}]`).select(); next.scrollIntoView({block: 'nearest'}); }
+});
+
+$('groups').ondragstart = e => {
+  const row = e.target.closest('.row'); if (!row) return;
+  const id = row.closest('.group').dataset.g;
+  const names = selGroup === id && sel.has(row.dataset.n) ? [...sel] : [row.dataset.n];
+  e.dataTransfer.setData('text/plain', beside() ? ` ${names.join(' ')} ` : JSON.stringify({src: id, names}));   // names for the instruction, else parts for another group
+};
+$('groups').ondragover = e => {
+  const g = e.target.closest('.group'); if (!g) return;
+  e.preventDefault();
+  document.querySelectorAll('.group.drop').forEach(x => x !== g && x.classList.remove('drop'));
+  g.classList.add('drop');
+};
+$('groups').ondragleave = e => { if (!$('groups').contains(e.relatedTarget)) document.querySelectorAll('.group.drop').forEach(x => x.classList.remove('drop')); };
+$('groups').ondrop = e => {
+  e.preventDefault();
+  const g = e.target.closest('.group'); document.querySelectorAll('.group.drop').forEach(x => x.classList.remove('drop'));
+  if (!g) return;
+  try { const d = JSON.parse(e.dataTransfer.getData('text/plain')); transfer(d.src, d.names, g.dataset.g, true); } catch {}
+};
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea, select, dialog')) return;
+  if ((e.ctrlKey || e.metaKey) && e.key === 'c' && sel.size && !group(selGroup)?.readonly) { clip = {src: selGroup, names: [...sel]}; toast(t('copied', sel.size)); }
+  else if ((e.ctrlKey || e.metaKey) && e.key === 'v' && clip && active) transfer(clip.src, clip.names, active, false);
+  else if (run && page === 0 && !total && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); spin(e.key === 'ArrowDown' ? 1 : -1); }
+  else if (run && e.key === 'ArrowRight') setPlate(plate + 1);
+  else if (run && e.key === 'ArrowLeft') setPlate(plate - 1);
+});
+
+/* uploads: loose DXF files wait at the bottom of the sidebar; a folder becomes its own group (top-level DXF only) */
+$('addFiles').onclick = () => $('inFiles').click();
+$('addFolder').onclick = () => $('inFolder').click();
+const upload = guard(async (files, name) => {
+  if (!files.length) return toast(t('noDxf'));
+  let job;
+  for (const f of files) job = (await fetch(`/api/upload?job=${encodeURIComponent(name)}&name=${encodeURIComponent(f.name)}`, {method: 'PUT', body: f}).then(r => r.ok ? r.json() : Promise.reject(new Error(t('upFail'))))).job;
+  delete data[job];
+  if (name) open.add(job);
+  await loadTree();
+  if (name) select(job);
+  if (!name) $('groups').scrollTo({top: $('groups').scrollHeight, behavior: 'smooth'});
+});
+$('inFiles').onchange = e => { const files = [...e.target.files].filter(f => /\.dxf$/i.test(f.name)); e.target.value = ''; upload(files, ''); };
+$('inFolder').onchange = e => {
+  const all = [...e.target.files], files = all.filter(f => /\.dxf$/i.test(f.name) && f.webkitRelativePath.split('/').length === 2);
+  const name = all[0]?.webkitRelativePath.split('/')[0];
+  e.target.value = ''; if (name) upload(files, name);
+};
+
+/* conditions: the user's own, the default of every group, or (id) those of one group, which then has its own */
+let condFor = null, shape = 'round', idle = {};   // idle: the spacing and the edge distance of the shape not shown; each shape keeps its own
+const cur = () => group(active)?.settings || settings;  // what the group on screen is nested under
+// the example's own instruction reads in the page's language; it is only shown so, never sent
+const wording = (id, s) => group(id)?.shown[lang]?.[s] || s;
+function openCond(id, modal = true) {
+  if (beside()) return $('see').click();   // back to the dialog it came from: what is typed is not lost
+  const g = group(id), s = g?.settings || settings;
+  condFor = g ? id : null; $('dlgFor').textContent = g ? g.name : ''; $('dlgReset').hidden = g?.readonly ? !temp[id] : !g?.settings;
+  for (const k of NUMS) $(k).value = s[k];
+  $('use_holes').checked = s.use_holes; $('instruction').value = wording(id, s.instruction || '');
+  $('algo').innerHTML = Object.keys(tree.algos).map(k => `<option value="${k}" ${k.startsWith('jev') && !tree.ai ? 'disabled' : ''}></option>`).join('');
+  $('algo').value = s.algo; shape = s.shape; idle = {...s.other}; setShape(shape);
+  document.querySelectorAll('.desk').forEach(e => e.hidden = !tree.desktop);
+  if (tree.desktop) { $('key').value = ''; $('key').placeholder = tree.ai ? t('keySet') : ''; $('keyClear').hidden = !tree.ai; keySays(); $('ver').innerHTML = 'v' + esc(tree.desktop.version) + (upd ? `　<a href="${esc(upd.url)}" target="_blank">${t('update', esc(upd.latest))}</a>` : ''); }
+  $('algo').onchange(); if (!modal) $('instruction').disabled = $('see').disabled = false;  // the tutorial shows the field as it is when in use
+  place(false, modal);
+}
+$('algo').onchange = () => { $('instruction').disabled = $('see').disabled = !['all', 'jev'].includes($('algo').value); };  // only ai_guided reads it
+// an instruction names parts: (on) the dialog shrinks to it and goes beside the list of parts, where a click on one writes its name, and the
+// page is there to be looked at. Nothing in the dialog is lost on the way there or back
+const beside = () => $('dlg').matches('.beside[open]');
+function place(on, modal = !on) {
+  const d = $('dlg');
+  d.close(); d.classList.toggle('beside', on); d.setAttribute('closedby', on ? 'none' : 'any');
+  modal ? d.showModal() : d.show();
+}
+$('see').onclick = () => {
+  const on = !beside(), id = condFor ?? active;
+  place(on); $('instruction').focus();
+  if (!on || !id) return;
+  if (lib) $('libBtn').click();
+  select(id); open.add(id); renderSide(); groupEl(id)?.scrollIntoView();
+};
+$('dlg').onkeydown = e => { if (e.key === 'Escape' && !e.isComposing && beside()) { e.preventDefault(); $('see').click(); } };
+// a name goes in where the caret is, apart from the words around it. Not with setRangeText(): Ctrl+Z would not take that back
+function write(name) {
+  const i = $('instruction'); i.focus();
+  document.execCommand('insertText', false, (/\S$/.test(i.value.slice(0, i.selectionStart)) ? ' ' : '') + name + ' ');
+}
+function setShape(v) {
+  if (v !== shape) { const k = {}; for (const x in idle) { k[x] = +$(x).value; $(x).value = idle[x]; } idle = k; shape = v; }
+  document.querySelectorAll('#dlg [data-shape]').forEach(e => e.hidden = e.dataset.shape !== v);
+  document.querySelectorAll('#shape button').forEach(b => { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-pressed', b.dataset.v === v); });
+  for (const o of $('algo').options) o.text = `${tree.algos[o.value].padEnd(13, '\u00a0')}(${say('a_' + o.value, v === 'rect')})`;
+}
+$('shape').onclick = e => { const b = e.target.closest('button'); if (b) setShape(b.dataset.v); };
+$('condBtn').onclick = () => openCond();
+$('dlgCancel').onclick = () => $('dlg').close();
+$('dlgReset').onclick = guard(async () => { try { delete temp[condFor]; if (!group(condFor).readonly) await api('/api/settings', {job: condFor, reset: true}); await loadTree(); } finally { $('dlg').close(); } });
+$('keyClear').onclick = guard(async () => { await api('/api/key', {key: ''}); await loadTree(); $('key').placeholder = ''; $('keyClear').hidden = true; keySays(); });
+// the key as typed, else the one kept, is tried on Jev; checking does not save it
+function keySays(s = '', bad = false) { $('keySays').textContent = srv(s); $('keySays').classList.toggle('bad', bad); $('keyCheck').disabled = !$('key').value.trim() && !tree.ai; }
+$('key').oninput = () => keySays();
+$('keyCheck').onclick = async () => {
+  const key = $('key').value; let wrong;
+  keySays(t('checking')); $('keyCheck').disabled = true;
+  try { ({wrong} = await api('/api/key/check', {key})); } catch (e) { wrong = e.message; }
+  if ($('key').value === key) keySays(wrong || t('keyOk'), !!wrong);   // else the answer is about a key no longer there
+};
+$('dlgSave').onclick = guard(async () => {
+  const s = Object.fromEntries(NUMS.map(k => [k, +$(k).value]));
+  s.use_holes = $('use_holes').checked; s.algo = $('algo').value; s.instruction = $('instruction').value; s.shape = shape; s.other = idle;
+  const g = group(condFor), was = (g?.settings || settings).instruction;
+  if (s.instruction === wording(condFor, was)) s.instruction = was;
+  try {
+    if (tree.desktop && $('key').value.trim()) await api('/api/key', {key: $('key').value.trim()});
+    const kept = await api('/api/settings', g ? {...s, job: condFor} : s);
+    if (g?.readonly) temp[condFor] = kept;
+    await loadTree();
+  }
+  finally { $('dlg').close(); }
+});
+
+/* ---------------- canvas ---------------- */
+const dims = c => c.shape === 'rect' ? [c.plate_w, c.plate_h] : [c.plate_d, c.plate_d];
+const unit = c => Math.max(...dims(c)) / 1308;   // line widths and lettering are drawn for the 1308 mm plate and grow with a larger one
+function sheetFrame(cfg, inner, extra) {
+  const [w, h] = dims(cfg), u = unit(cfg), m = 8 * u;
+  const rect = (d, look) => w > 2 * d && h > 2 * d ? `<rect x="${d - w / 2}" y="${d - h / 2}" width="${w - 2 * d}" height="${h - 2 * d}" stroke="${P[300]}" ${look}/>` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-w / 2 - m} ${-h / 2 - m} ${w + 2 * m} ${h + 2 * m}" style="aspect-ratio:${w + 2 * m}/${h + 2 * m}" font-family="Geist Mono, monospace">
+    <g transform="scale(1,-1)">
+      ${rect(0, `fill="#FBFAF7" stroke-width="${1.5 * u}"`)}
+      ${cfg.edge ? rect(cfg.edge, `fill="none" stroke-width="${u}" stroke-dasharray="${8 * u} ${4 * u}"`) : ''}
+      ${inner || ''}
+    </g>
+    ${extra || ''}
+  </svg>`;
+}
+function plateFrame(cfg, inner, extra) {
+  if (cfg.shape === 'rect') return sheetFrame(cfg, inner, extra);
+  const R = cfg.plate_d / 2, r = cfg.hole_d / 2, a = k => (90 + 120 * k) * Math.PI / 180;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-R - 8} ${-R - 8} ${2 * R + 16} ${2 * R + 16}" font-family="Geist Mono, monospace">
+    <g transform="scale(1,-1)">
+      <circle r="${R}" fill="#FBFAF7" stroke="${P[300]}" stroke-width="1.5"/>
+      <circle r="${cfg.fai_radius}" fill="none" stroke="${P[300]}" stroke-dasharray="3 9"/>
+      ${cfg.edge ? `<circle r="${R - cfg.edge}" fill="none" stroke="${P[300]}" stroke-dasharray="8 4"/>` : ''}
+      ${[0, 1, 2].map(k => `<line x1="${r * Math.cos(a(k))}" y1="${r * Math.sin(a(k))}" x2="${R * Math.cos(a(k))}" y2="${R * Math.sin(a(k))}" stroke="${P[200]}" stroke-width="1.5"/>`).join('')}
+      <circle r="${r}" fill="${P[50]}" stroke="${P[300]}" stroke-width="1.5"/>
+      ${cfg.edge && r ? `<circle r="${r + cfg.edge}" fill="none" stroke="${P[300]}" stroke-dasharray="8 4"/>` : ''}
+      ${inner || ''}
+    </g>
+    ${[['A', 150], ['B', 270], ['C', 30]].map(([t, d]) => `<text x="${(R - 34) * Math.cos(d * Math.PI / 180)}" y="${-(R - 34) * Math.sin(d * Math.PI / 180) + 8}" font-size="24" text-anchor="middle" fill="${P[400]}">${t}</text>`).join('')}
+    ${extra || ''}
+  </svg>`;
+}
+// while computing: an arc sweeps round the rim (a line along the four sides of a sheet) and the seconds tick in the middle
+function waitPlate(sec) {
+  if (cur().shape === 'rect') { const [w, h] = dims(cur()), u = unit(cur());
+    return plateFrame(cur(), '', `<rect class="dash-run" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="none" stroke="${ACCENT}" stroke-width="${5 * u}" stroke-linecap="round" pathLength="100" stroke-dasharray="18 82"/>
+      <text class="wait" id="sec" y="${22 * u}" font-size="${64 * u}" font-weight="600" text-anchor="middle" fill="${P[700]}">${sec}</text>`); }
+  const R = cur().plate_d / 2, c = 2 * Math.PI * R;
+  return plateFrame(cur(), '', `<circle class="spin" r="${R}" fill="none" stroke="${ACCENT}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${c * .18} ${c * .82}"/>
+    <text class="wait" id="sec" y="${-R * .42}" font-size="64" font-weight="600" text-anchor="middle" fill="${P[700]}">${sec}</text>`);
+}
+function emptyPlate() {
+  run = null; total = false; view = {z: 1, x: 0, y: 0}; $('plate').classList.remove('near'); $('total').classList.remove('on'); $('data').classList.add('empty');
+  $('plate').innerHTML = plateFrame(cur()); $('wheel').innerHTML = $('rail').innerHTML = $('prompt').innerHTML = $('kpi').innerHTML = $('pg').innerHTML = $('over').innerHTML = '';
+  $('total').hidden = $('raw').hidden = true; syncExp(); document.querySelector('.pager').style.visibility = 'hidden';
+  document.querySelector('.layout').classList.remove('total');
+  for (const id of ['sols', 'stats', 'tiles', 'utilChart']) $(id).innerHTML = '';
+}
+
+const nest = guard(async id => {
+  await saving;
+  if (busy || !id) return;
+  busy = id; busyT0 = Date.now(); delete runs[id];
+  select(id, true); renderSide(); setPage(0);
+  const ticket = Math.random().toString(36).slice(2), g = group(id);
+  const mine = g.readonly ? {settings: g.settings, qty: Object.fromEntries((data[id]?.parts || []).map(p => [p.name, figures(p)]))} : {};
+  let ahead = 0;   // jobs before this one: the server nests one at a time
+  const tick = setInterval(() => { const el = document.getElementById('sec'); if (el) el.textContent = ahead ? t('queue', ahead) : ((Date.now() - busyT0) / 1000).toFixed(0); }, 250);
+  const poll = setInterval(() => api('/api/queue?ticket=' + ticket).then(q => { if (ahead && !q.ahead) busyT0 = Date.now(); ahead = q.ahead; }).catch(() => {}), 1000);
+  try {
+    const [r] = await Promise.all([api('/api/nest', {job: id, ticket, ...mine}), ensure(id)]);
+    runs[id] = r;
+  } finally { clearInterval(tick); clearInterval(poll); busy = null; renderSide(); if (active === id) select(id, true); }   // elsewhere by now: the result waits in runs
+  if (runs[id].ai && !/^typesafe/.test(runs[id].ai)) toast(runs[id].ai);
+});
+
+function plateSvg(k, pre) {
+  const s = run.solutions[sol], placed = s.plates[k], ids = [...new Set(placed.map(p => p.part))];
+  const u = unit(run.cfg), asked = (s.rules || []).filter(x => x.kind === 'centre').flatMap(x => x.parts);
+  const put = p => `translate(${p.x},${p.y}) rotate(${p.angle})${p.mirror ? ' scale(-1,1)' : ''}`;
+  return plateFrame(run.cfg,
+    // raw: the drawing as in the DXF, cut contour and detail lines, in the part's colour
+    `<defs>${ids.map(i => raw ? `<g id="${pre}${i}"><path d="${run.parts[i].path}" vector-effect="non-scaling-stroke"/><path d="${run.parts[i].detail}" vector-effect="non-scaling-stroke"/></g>`
+      : `<path id="${pre}${i}" d="${run.parts[i].path}" fill-rule="evenodd"/>`).join('')}</defs>` +
+    placed.map(p => `<use class="pt" data-i="${p.part}" href="#${pre}${p.part}" transform="${put(p)}" fill="${color(p.part)}" ${raw ? `fill-opacity="0" stroke="${color(p.part)}" stroke-width="${1.5 * u}"` : `stroke="${P[700]}" stroke-width="${.8 * u}"`} data-tip="${esc(run.parts[p.part].name)}${p.mirror ? '　' + t('mirror') : ''}"></use>`).join('') +
+    // centre pieces set with the quantities (not those an instruction asked for): a dashed frame round the part's own box, turned with the part
+    placed.filter(p => p.fai && !asked.includes(run.parts[p.part].name)).map(p => { const [x, y, w, h] = run.parts[p.part].box;
+      return `<rect x="${x - 2}" y="${y - 2}" width="${w + 4}" height="${h + 4}" rx="3" transform="${put(p)}" fill="none" stroke="${ACCENT}" stroke-width="2" stroke-dasharray="5 3" pointer-events="none"/>`; }).join(''));
+}
+
+function draw() {
+  const s = run.solutions[sol], st = s.stats[plate], n = s.plates.length;
+  if (!st) { emptyPlate(); return toast(t('nothing')); }
+  $('data').classList.remove('empty');
+  syncExp(); $('total').hidden = n < 2; $('raw').hidden = false; document.querySelector('.pager').style.visibility = '';
+  // rebuilt only for another result or language: a new plate must not replay the fade-in
+  if ($('rail').dataset.k !== run.run + lang || !$('rail').children.length) { $('rail').dataset.k = run.run + lang;
+    $('rail').innerHTML = run.solutions.map((x, i) => `<button class="${i === sol ? 'on' : ''}" data-s="${i}" style="animation-delay:${i * 40}ms" data-tip="${esc(srv(x.reason))}" aria-description="${esc(srv(x.reason))}"><span>${esc(x.name)}</span><span class="mono">${x.plates.length}</span></button>`).join(''); }
+  else [...$('rail').children].forEach((b, i) => b.classList.toggle('on', i === sol));
+  $('prompt').textContent = s.key === 'jev' && wording(run.job, run.instruction) || '';
+  $('pg').innerHTML = `${pad(plate + 1)} / ${pad(n)}<small>${t('plate')}</small>`;
+  $('prev').disabled = plate === 0; $('next').disabled = plate === n - 1;
+  const ok = st.clear !== false && st.in_bounds, un = Object.values(s.unplaced).reduce((a, b) => a + b, 0);
+  $('kpi').innerHTML = `<div><b>${st.count}</b><span>${t('pcs')}${un ? ` <span class="bad">${t('left', un)}</span>` : ''}</span></div><div><b>${st.utilization.toFixed(1)}</b><span>${t('utilp')}</span></div><div><b class="${ok ? '' : 'bad'}">${st.min_gap ?? '—'}</b><span>${t('gap')}</span></div>`;
+  cards = [...new Set(s.plates[plate].map(p => p.part))].sort((a, b) => a - b);
+  const shown = [run.run, sol, plate].join();
+  if (view.of !== shown) view = {of: shown, z: 1, x: 0, y: 0};
+  $('plate').innerHTML = plateSvg(plate, 'p');
+  // sheets: as many side by side as shows them the largest (24 and 16 px between them, 16 and 48 px in each for its padding and its line of text)
+  const [pw, ph] = dims(run.cfg), ow = $('over').clientWidth, oh = $('over').clientHeight, big = c => Math.min(((ow + 24) / c - 40) / pw, ((oh + 16) / Math.ceil(n / c) - 64) / ph);
+  const cols = sheet() ? s.plates.reduce((b, _, i) => big(i + 1) > big(b) ? i + 1 : b, 1) : n <= 3 ? n : Math.ceil(n / 2), rows = Math.ceil(n / cols);
+  $('over').style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`; $('over').style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
+  $('over').innerHTML = total ? s.plates.map((_, k) => `<button class="mini" data-k="${k}" style="animation-delay:${k * 60}ms">${plateSvg(k, `m${k}_`)}<span class="mono"><b>${pad(k + 1)}</b>${s.stats[k].count} ${t('pcs')}　${s.stats[k].utilization.toFixed(1)}%</span></button>`).join('') : '';
+  $('wheel').innerHTML = cards.map((i, k) => { const c = st.counts[run.parts[i].name];
+    return `<div class="card" data-k="${k}">${thumb(run.parts[i], '', color(i))}<div><b class="mono">${esc(run.parts[i].name)}</b>${c.fai ? `<span class="f">${t('fai')}</span>` : ''}${c.mirror ? `<span class="f mono">${t('mirror')} ${c.mirror}</span>` : ''}</div><span class="mono">${c.total}</span></div>`; }).join('');
+  if (pick !== null && !cards.includes(pick) && !total) pick = null;
+  mid = pick === null || !cards.includes(pick) ? Math.max(0, Math.min(mid, cards.length - 1)) : cards.indexOf(pick);
+  layout(); renderData();
+}
+
+/* the plate in its window: z times the size at which all of it shows, with its point (x, y) in the middle.
+   Its edges stop at the window's, so it cannot be dragged out of sight. Returns the pixels to a millimetre. */
+let view = {z: 1, x: 0, y: 0};
+function look() {
+  const svg = document.querySelector('#plate svg'), s = svg?.getBoundingClientRect();
+  if (!run || !s?.width || !s.height) return 0;   // a small window can leave the plate no room at all
+  const m = 16 * unit(run.cfg), [w, h] = dims(run.cfg).map(d => d + m), fit = Math.min(s.width / w, s.height / h);
+  view.z = Math.max(1, Math.min(view.z, Math.max(8, 4 / fit)));   // in as far as 4 px to a millimetre
+  const k = fit * view.z, keep = (at, size, room) => { const far = Math.max(0, (size - room / k) / 2); return Math.max(-far, Math.min(far, at)); };
+  view.x = keep(view.x, w, s.width); view.y = keep(view.y, h, s.height);
+  svg.setAttribute('viewBox', [view.x - w / view.z / 2, view.y - h / view.z / 2, w / view.z, h / view.z].join(' '));
+  $('plate').classList.toggle('near', view.z > 1);
+  return k;
+}
+$('plate').addEventListener('wheel', e => {
+  e.preventDefault();
+  const k = look(); if (!k) return;
+  const s = $('plate').getBoundingClientRect(), dx = e.clientX - s.left - s.width / 2, dy = e.clientY - s.top - s.height / 2;
+  view.z *= Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0018));   // ctrl: a pinch on a trackpad, which comes in small steps
+  const to = look();
+  view.x += dx / k - dx / to; view.y += dy / k - dy / to;   // what is under the pointer stays there
+  layout();
+}, {passive: false});
+let held = null, dragged = false;
+$('plate').addEventListener('pointerdown', e => { dragged = false; if (e.button === 0 && view.z > 1) held = {x: e.clientX, y: e.clientY, from: {...view}}; });
+$('plate').addEventListener('pointermove', e => {
+  if (!held) return;
+  const dx = e.clientX - held.x, dy = e.clientY - held.y;
+  if (!dragged && Math.hypot(dx, dy) < 4) return;   // still a click on a part
+  if (!dragged) { dragged = true; $('plate').setPointerCapture(e.pointerId); $('plate').classList.add('held'); }
+  const k = look(); view.x = held.from.x - dx / k; view.y = held.from.y - dy / k; look();
+});
+for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) $('plate').addEventListener(k, () => { held = null; $('plate').classList.remove('held'); });
+
+/* wheel: the middle card is full size; neighbours shrink, fade and follow the plate's curve.
+   The whole wheel is moved so the middle card is level with the plate centre, 8px off the rendered rim. */
+function layout() {
+  const k = look(), els = [...document.querySelectorAll('.card')], w = $('wheel').getBoundingClientRect(), s = $('plate').getBoundingClientRect();
+  if (els.length && k) {
+    const f = Math.min(1, s.height / $('stage').clientHeight);   // the plate gave room to the pager and the figures: the wheel shrinks by the same ratio
+    const rho = k * dims(run.cfg)[0] / 2 + 84 * f, h = w.height / 2;   // zoomed in, the plate pushes the cards out to their own column
+    const dy = Math.max(60 - h, Math.min(h - 60, s.top + s.height / 2 - (w.top + h)));   // the middle card sits on the plate's centre line
+    const x0 = Math.max(0, Math.min(w.width - 344 * f, s.left + s.width / 2 + rho - w.left));   // never off screen
+    // measuring above made the browser commit the new cards' unplaced state: place them without a transition
+    const fresh = els.filter(c => !c.style.transform);
+    fresh.forEach(c => c.style.transition = 'none');
+    els.forEach((c, k) => {
+      const d = k - mid, a = Math.abs(d);   // the curve stops at the last visible card: hidden ones must not sweep in from far left on a fast scroll
+      c.style.transform = `translate(${x0 - (sheet() || view.z > 1 ? 0 : Math.min(a, 3) ** 2 * 9 * f)}px, ${dy + d * 108 * f}px) scale(${Math.max(.55, 1 - a * .1) * f})`;
+      c.style.opacity = Math.max(0, 1 - a * .26);
+      c.style.pointerEvents = a > 3 ? 'none' : '';
+      c.classList.toggle('mid', d === 0);
+    });
+    if (fresh.length) { fresh[0].offsetWidth; fresh.forEach(c => c.style.transition = ''); }
+  }
+  document.querySelectorAll('#stage svg').forEach(svg => {
+    svg.classList.toggle('picked', pick !== null);
+    svg.querySelectorAll('.pt').forEach(u => u.classList.toggle('on', +u.dataset.i === pick));
+  });
+}
+function choose(i) { pick = i; if (i !== null && cards.includes(i)) mid = cards.indexOf(i); layout(); }
+function spin(step) { if (cards.length) { mid = Math.max(0, Math.min(cards.length - 1, mid + step)); layout(); } }
+// scroll distance adds up to one card per 80px: a mouse notch is one card, a trackpad glides
+let wheelAcc = 0, wheelT = 0;
+$('right').addEventListener('wheel', e => {
+  e.preventDefault();
+  if (Date.now() - wheelT > 200) wheelAcc = 0;
+  wheelT = Date.now(); wheelAcc += e.deltaY;
+  const n = Math.trunc(wheelAcc / 80);
+  if (n) { wheelAcc = 0; spin(Math.sign(n)); }
+}, {passive: false});
+// a click on any card keeps its parts and fades the rest; the same card again, or a click on nothing, brings them back
+$('wheel').onclick = e => { const c = e.target.closest('.card'); if (c) { const i = cards[+c.dataset.k]; choose(i === pick ? null : i); } };
+document.addEventListener('click', e => { if (pick !== null && !e.target.closest('.card, #plate, #stats, button, dialog')) choose(null); });
+addEventListener('resize', layout);
+$('plate').onclick = e => { if (!run || dragged) return; const u = e.target.closest('.pt'); choose(u ? +u.dataset.i : null); };
+$('rail').onclick = e => { const b = e.target.closest('button'); if (b) { sol = +b.dataset.s; plate = Math.min(plate, run.solutions[sol].plates.length - 1); draw(); } };
+function setTotal(on) { total = on; $('total').classList.toggle('on', on); document.querySelector('.layout').classList.toggle('total', on); draw(); }
+$('total').onclick = () => setTotal(!total);
+$('raw').onclick = () => { raw = !raw; $('raw').classList.toggle('on', raw); draw(); };
+$('over').onclick = e => { const m = e.target.closest('.mini'); if (m) { plate = +m.dataset.k; setTotal(false); } };
+
+/* ---------------- data page ---------------- */
+function renderData() {
+  const s = run.solutions[sol], st = s.stats[plate], flat = sheet(), top = flat ? 100 : 70;   // of the scale: a round plate cannot reach 78.5 %, a sheet can come near 100
+  document.querySelector('[data-t=util]').textContent = t('util');
+  // solutions: one row each, per-plate utilization as small bars (single hue = magnitude)
+  const bars = (u, fill) => { const w = 12, g = 2, h = 24;
+    return `<svg width="${u.length * (w + g)}" height="${h}" style="vertical-align:middle">${u.map((v, k) => { const bh = Math.max(2, v / top * h);
+      return `<rect x="${k * (w + g)}" y="${h - bh}" width="${w}" height="${bh}" rx="3" fill="${fill}" data-tip="${pad(k + 1)}　${v.toFixed(1)}%"></rect>`; }).join('')}</svg>`; };
+  $('sols').innerHTML = `<thead><tr><th>${t('algo')}</th><th>${t('plates')}</th><th>${t('parts')}</th><th class="l">${t('util')}</th><th>${t('free')}</th><th>${t('gapc')}</th><th>${t('sec')}</th></tr></thead><tbody>` +
+    run.solutions.map((x, i) => { const u = x.stats.map(t => t.utilization), un = Object.values(x.unplaced).reduce((a, b) => a + b, 0);
+      return `<tr class="${i === sol ? 'on' : ''}" data-s="${i}"><td><span class="${x.source === 'AI' ? 'ai' : ''}">${esc(x.name)}</span></td><td class="mono">${x.plates.length}</td>
+        <td class="mono">${x.placed}${un ? ` <span class="bad">−${un}</span>` : ''}</td><td class="l">${bars(u, i === sol ? P[800] : P[400])}</td><td class="mono">${x.stats[x.stats.length - 1].free.toFixed(1)}</td>
+        <td class="mono ${x.valid ? '' : 'bad'}">${Math.min(...x.stats.map(t => t.min_gap ?? Infinity)).toFixed(2)}</td><td class="mono">${x.seconds}</td></tr>`; }).join('') + `</tbody>` +
+    (run.nx ? `<tfoot><tr style="font-weight:400"><td class="dim" style="font-weight:400">NX</td><td class="mono dim" style="font-weight:400">${run.nx.plates}</td><td></td><td class="l">${bars(run.nx.utilization, P[300])}</td><td></td><td></td><td></td></tr></tfoot>` : '');
+
+  // what became of the operator's instruction: one row per rule, the ones not kept in the accent colour, then what they cost in plates
+  const rules = s.rules || [], word = x => x.kind === 'zone' ? (x.zone[0] === '-' ? t('r_not', t('z_' + x.zone.slice(1))) : t('z_' + x.zone)) : t('r_' + x.kind + (x.step || ''), x.n ?? x.mm);
+  $('saidSec').hidden = !rules.length;
+  $('said').innerHTML = `<thead><tr><th>${t('rule')}</th><th class="l">${t('part')}</th><th>${t('on')}</th><th></th></tr></thead><tbody>` +
+    rules.map(x => `<tr class="${x.ok ? '' : 'bad'}"><td>${word(x)}</td><td class="l mono">${x.parts.map(esc).join('　')}</td><td class="mono">${x.plates.map(k => pad(k)).join(' ')}</td><td>${x.ok ? '' : t(x.why === 'room' ? 'r_room' : 'r_no')}</td></tr>`).join('') + `</tbody>` +
+    (s.extra == null ? '' : `<tfoot><tr><td>${t('plates')}</td><td></td><td class="mono ${s.extra > 0 ? 'bad' : ''}">${s.extra < 0 ? '−' : '+'}${Math.abs(s.extra)}</td><td></td></tr></tfoot>`);
+
+  // utilization per plate of the chosen solution: one bar per plate, value on top, click = open that plate
+  const u = s.stats.map(t => t.utilization), W = 560, H = 220, L = 36, B = 28, T = 20, band = (W - L) / u.length, bw = Math.min(56, band * .6), y = v => T + (H - T - B) * (1 - v / top);
+  $('utilChart').innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}">` +
+    [0, 20, 40, 60, 80, 100].filter(v => v <= top).map(v => `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${P[200]}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('') +
+    u.map((v, k) => { const x = L + band * k + (band - bw) / 2;
+      return `<rect class="bar" data-k="${k}" x="${x}" y="${y(v)}" width="${bw}" height="${y(0) - y(v)}" rx="4" fill="${k === plate ? P[800] : P[400]}" data-tip="${pad(k + 1)}　${s.stats[k].count} ${t('pcs')}　${v.toFixed(1)}%"></rect>
+        <text x="${x + bw / 2}" y="${y(v) - 6}" text-anchor="middle" style="fill:${k === plate ? 'var(--text)' : 'var(--dim)'}">${v.toFixed(1)}</text><text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle">${pad(k + 1)}</text>`; }).join('') + `</svg>`;
+
+  // zones of the current plate: totals as tiles (also the colour legend), then composition per part
+  const flips = s.stats.some(x => Object.values(x.counts).some(c => c.mirror));
+  const zones = flat ? [] : ZONES(), tot = Object.fromEntries(['total', ...zones.map(z => z[0]), ...(flat ? [] : ['fai']), ...(flips ? ['mirror'] : [])].map(k => [k, 0])), ix = Object.fromEntries(run.parts.map((p, i) => [p.name, i]));
+  Object.values(st.counts).forEach(c => { for (const k in tot) tot[k] += c[k]; });
+  $('zoneTitle').textContent = t(flat ? 'pieces' : 'zones', pad(plate + 1)); $('tiles').hidden = flat;
+  $('tiles').innerHTML = zones.map(([k, n]) => `<div><b>${tot[k]}</b><span><i class="sw" style="background:var(--z-${k})"></i>${n}</span></div>`).join('');
+  const cell = c => (flips ? `<td class="mono">${c.mirror || ''}</td>` : '') + (flat ? '' : `<td class="l">${stack(c)}</td>` + zones.map(([k]) => `<td class="mono">${c[k]}</td>`).join('') + `<td class="mono">${c.fai || ''}</td>`);
+  const stack = c => `<div class="stack">${zones.filter(([k]) => c[k]).map(([k, n]) => `<i style="flex:${c[k]};background:var(--z-${k})" data-tip="${n}　${c[k]}"></i>`).join('')}</div>`;
+  $('stats').innerHTML = `<thead><tr><th>${t('part')}</th><th>${t('qty')}</th>${flips ? `<th>${tipped('mirror')}</th>` : ''}${flat ? '' : `<th class="l">${t('dist')}</th><th>${t('centre')}</th><th>A</th><th>B</th><th>C</th><th>${tipped('fai')}</th>`}</tr></thead><tbody>` +
+    Object.entries(st.counts).map(([n, c]) => `<tr data-n="${esc(n)}"><td class="mono"><i class="sw" style="background:${color(ix[n])}"></i>${esc(n)}</td><td class="mono">${c.total}</td>${cell(c)}</tr>`).join('') +
+    `</tbody><tfoot><tr><td>${t('total')}</td><td class="mono">${tot.total}</td>${cell(tot)}</tr>` +
+    Object.entries(s.unplaced).map(([n, c]) => `<tr class="bad"><td class="mono">${esc(n)}</td><td class="mono" colspan="2">${t('unplaced', c)}</td></tr>`).join('') + `</tfoot>`;
+}
+$('sols').onclick = e => { const r = e.target.closest('tbody tr'); if (r) { sol = +r.dataset.s; plate = 0; draw(); } };
+$('stats').onclick = e => { const r = e.target.closest('tbody tr'); if (r) { if (total) setTotal(false); choose(run.parts.findIndex(p => p.name === r.dataset.n)); setPage(0); } };
+$('utilChart').onclick = e => { const b = e.target.closest('.bar'); if (b) setPlate(+b.dataset.k); };
+
+function setPage(p) {
+  page = p;
+  $('pages').style.transform = `translateX(${-p * 100}%)`; document.querySelector('header').classList.toggle('data', p === 1); closeMenu();
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', +b.dataset.p === p));
+  document.querySelectorAll('.page').forEach((x, i) => x.inert = i !== p);   // Tab into the page out of sight would drag it into view
+}
+function setPlate(k) { const n = run.solutions[sol].plates.length; if (k < 0 || k >= n) return; plate = k; draw(); }
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (b) setPage(+b.dataset.p); };
+$('prev').onclick = () => setPlate(plate - 1);
+$('next').onclick = () => setPlate(plate + 1);
+$('dl').onclick = () => $('dl').setAttribute('aria-expanded', document.querySelector('.exp').classList.toggle('open'));
+// export buttons work only with a result, and wait while a file is on its way
+// the template's drawings are not handed out: its plates export as report and figures only
+function syncExp() { document.querySelectorAll('.opts button').forEach(b => b.disabled = !run || dling || (run.job.startsWith('template/') && /dxf|svg/.test(b.dataset.x))); $('pdfWait').hidden = !dling; }
+document.querySelector('.exp').onclick = async e => {
+  const x = e.target.dataset.x; if (!x || !run || dling) return;
+  dling = true; syncExp();
+  try {
+    const a = document.createElement('a');
+    if (x === 'svg') {
+      const svg = document.createElement('div');
+      svg.innerHTML = plateSvg(plate, 'p');
+      svg.querySelectorAll('[data-tip]').forEach(u => u.innerHTML = `<title>${esc(u.dataset.tip)}</title>`);   // in a file of its own the part names are titles
+      a.href = URL.createObjectURL(new Blob([svg.innerHTML], {type: 'image/svg+xml'})); a.download = `${run.run}_plate${plate + 1}.svg`;
+    } else {   // fetched, not navigated to: the buttons stay locked until the file has arrived
+      const r = await fetch(`/api/${x}?run=${run.run}&sol=${sol}&` + (x === 'pdf' ? `lang=${lang}` : `plate=${plate}`));
+      if (!r.ok) throw new Error((await r.json()).detail);
+      const name = (r.headers.get('content-disposition') || '').match(/filename\*?=(?:utf-8'')?"?([^";]+)/i)?.[1];
+      a.href = URL.createObjectURL(await r.blob()); a.download = name ? decodeURIComponent(name) : `${run.run}.${x}`;
+    }
+    a.click();
+  } catch (err) { toast(err.message); } finally { dling = false; syncExp(); }
+};
+/* tutorial: six stops in order. The group it points at in two of them is a made-up one that exists only in the page; the last is inside the conditions dialog, opened for it */
+const STOPS = [['#condBtn'], ['#addGroup', '#addFolder'], ['#libBtn'], ['#tourGroup .part'], ['#tourGroup [data-a=run]'], ['#dlg .say']];
+const FAKE = [{name: 'bracket', box: [0, 0, 120, 80], path: 'M0 0H120V30H40V80H0Z', w: 120, h: 80, qty: 12, fai: 2, mirror: 4, gap: 0}, {name: 'ring', box: [0, 0, 90, 90], path: 'M90 45A45 45 0 1 1 0 45A45 45 0 1 1 90 45ZM65 45A20 20 0 1 0 25 45A20 20 0 1 0 65 45Z', w: 90, h: 90, qty: 8, fai: 0, mirror: 0, gap: 0}, {name: 'bar', box: [0, 0, 140, 24], path: 'M0 0H140V24H0Z', w: 140, h: 24, qty: 20, fai: 0, mirror: 0, gap: 0}];
+let stop = -1, tourLib = false;
+function tourShow(i) {
+  if (i >= STOPS.length) return tourEnd();
+  stop = Math.max(0, i);
+  if (!$('tourGroup')) {  // the sidebar was drawn again since
+    $('groups').insertAdjacentHTML('afterbegin', `<div class="group open tour" id="tourGroup"><div class="ghead"><svg class="ico chev"><use href="/static/icons.svg?v=2#chevronright"/></svg><span class="gname">${t('tutGroup')}</span>
+      <span class="gact"><button data-a="cond">${ico('sliders')}</button><button data-a="run">${ico('play')}</button></span></div><div class="gbody"><div>${FAKE.map((p, k) => rowHtml(p, k, '', false, true, !k)).join('')}</div></div></div>`);
+    $('groups').scrollTop = 0;
+  }
+  const inDlg = STOPS[stop][0].startsWith('#dlg');
+  if (inDlg && !$('dlg').open) openCond(null, false); else if (!inDlg && $('dlg').open) $('dlg').close();
+  const rs = STOPS[stop].map(q => document.querySelector(q).getBoundingClientRect()), pad = 6, r = 12;
+  const x = Math.min(...rs.map(b => b.left)) - pad, y = Math.min(...rs.map(b => b.top)) - pad, w = Math.max(...rs.map(b => b.right)) + pad - x, h = Math.max(...rs.map(b => b.bottom)) + pad - y;
+  $('veil').style.clipPath = `path(evenodd, "M0 0H${innerWidth}V${innerHeight}H0Z M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z")`;
+  const c = $('tcard');
+  c.setAttribute('aria-label', t('tut' + stop));
+  c.innerHTML = `<b>${t('tut' + stop)}</b><p>${t('tut' + stop + 'p')}</p><div class="tnav"><button data-d="-1" aria-label="‹" ${stop ? '' : 'disabled'}>${ico('chevronleft')}</button><span class="dots">${STOPS.map((_, k) => `<i class="${k === stop ? 'on' : ''}"></i>`).join('')}</span><button data-d="1" aria-label="›">${ico(stop === STOPS.length - 1 ? 'check' : 'chevronright')}</button><span class="tesc"><kbd>esc</kbd>${t('tutEsc')}</span></div>`;
+  const side = x + w + 16 + c.offsetWidth <= innerWidth;  // beside the stop while there is room, else under it
+  c.style.left = Math.max(16, Math.min(side ? x + w + 16 : x, innerWidth - c.offsetWidth - 16)) + 'px';
+  c.style.top = Math.max(16, Math.min(side ? y : y + h + 16, innerHeight - c.offsetHeight - 16)) + 'px';
+}
+function tourEnd() { stop = -1; $('tour').hidden = true; $('dlg').close(); $('tourGroup')?.remove(); if (tourLib) $('libBtn').click(); }
+$('tut').onclick = () => { closeMenu(); if ((tourLib = lib)) $('libBtn').click(); $('tour').hidden = false; tourShow(0); };
+// a click anywhere is the next stop; the card's own arrows say which way
+$('tour').onclick = e => { const b = e.target.closest('[data-d]'); tourShow(stop + (b ? +b.dataset.d : 1)); };
+addEventListener('resize', () => { if (stop >= 0) tourShow(stop); });
+// before the page's own keys: the arrows turn plates there
+addEventListener('keydown', e => {
+  if (stop < 0) return;
+  e.stopPropagation(); if (e.key !== 'F5' && e.key !== 'F12') e.preventDefault();
+  if (e.key === 'Escape') tourEnd(); else if (e.key === 'ArrowRight' || e.key === 'Enter') tourShow(stop + 1); else if (e.key === 'ArrowLeft') tourShow(stop - 1);
+}, true);
+applyLang();
+loadTree().then(async () => { if (tree.desktop && (upd = await api('/api/update')).latest) toast(t('update', upd.latest)); else upd = null; }).catch(e => toast(e.message));
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+httpx
+numpy
+opencv-python-headless
+shapely
+reportlab
+pypdf
+fonttools
